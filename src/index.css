@@ -1,0 +1,181 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    /* Golf le Fleur × Y2K Zine Color-Block Palette */
+    --cream-paper: #f6f3ec;
+    --sky-block: #a6d3f5;
+    --pink-block: #f9b4d0;
+    --butter-yellow: #eae77b;
+    --hot-pink: #f04491;
+    --ink: #141518;
+    --pure-white: #ffffff;
+
+    --font-poster: 'Anton', sans-serif;
+    --font-display: 'Clash Display', sans-serif;
+    --font-editorial: 'Instrument Serif', Georgia, serif;
+    --font-annotation: 'Caveat', cursive;
+    --font-interface: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-interface);
+    background-color: var(--cream-paper);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background-color: var(--hot-pink);
+    color: var(--pure-white);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--hot-pink);
+    outline-offset: 2px;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(20, 21, 24, 0.25);
+    border-radius: 999px;
+  }
+}
+
+.font-poster {
+  font-family: var(--font-poster);
+}
+.font-syne {
+  font-family: 'Syne', sans-serif;
+}
+.font-display {
+  font-family: var(--font-display);
+}
+.font-editorial {
+  font-family: var(--font-editorial);
+}
+.font-annotation {
+  font-family: var(--font-annotation);
+}
+.font-mono-spec {
+  font-family: var(--font-mono);
+}
+
+/* Subtle graph-paper editorial background (Moodboard 3) */
+.graph-paper {
+  background-color: #f6f3ec;
+  background-image:
+    linear-gradient(to right, rgba(20, 21, 24, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(20, 21, 24, 0.055) 1px, transparent 1px);
+  background-size: 26px 26px;
+}
+
+/* Analog zine print grain */
+.print-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  opacity: 0.038;
+  mix-blend-mode: multiply;
+}
+
+/* Tactile zine cutout / polaroid shadow */
+.zine-cutout {
+  background: #ffffff;
+  border: 1.5px solid #141518;
+  box-shadow: 5px 5px 0px #141518;
+}
+
+.frosted-sheet {
+  background: #f6f3ec;
+  border: 1.5px solid #141518;
+  box-shadow: 7px 7px 0px #141518;
+}
+
+.btn-chrome {
+  background: #ffffff;
+  border: 1.5px solid #141518;
+  box-shadow: 3px 3px 0px #141518;
+  color: #141518;
+  transition: transform 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.btn-chrome:hover {
+  transform: translate(-1.5px, -1.5px);
+  box-shadow: 4.5px 4.5px 0px #141518;
+  background: #eae77b;
+}
+
+.btn-ink-solid {
+  background: #141518;
+  color: #ffffff;
+  border: 1.5px solid #141518;
+  box-shadow: 3px 3px 0px #f04491;
+  transition: transform 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.btn-ink-solid:hover {
+  transform: translate(-1.5px, -1.5px);
+  background: #f04491;
+  border-color: #141518;
+  box-shadow: 4.5px 4.5px 0px #141518;
+}
+
+@keyframes cd-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-cd-spin {
+  animation: cd-spin 12s linear infinite;
+}
+
+@keyframes eq-bar {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.animate-eq-1 {
+  animation: eq-bar 1.1s ease-in-out infinite;
+}
+.animate-eq-2 {
+  animation: eq-bar 0.85s ease-in-out 0.15s infinite;
+}
+.animate-eq-3 {
+  animation: eq-bar 1.25s ease-in-out 0.3s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-cd-spin,
+  .animate-eq-1,
+  .animate-eq-2,
+  .animate-eq-3 {
+    animation: none;
+  }
+}
