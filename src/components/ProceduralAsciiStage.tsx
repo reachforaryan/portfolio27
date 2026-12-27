@@ -5,19 +5,48 @@ export type AsciiMode = 'idle' | ProjectItem['id'];
 
 interface ProceduralAsciiStageProps {
   mode: AsciiMode;
+  onResetIdle?: () => void;
 }
 
 const ASCII_RAMP = ' .,:;i1tfLCG08@#';
+const MORPH_GLYPHS = '*+~=:;/%#@';
+const MORPH_DURATION_MS = 560;
+
+const clamp = (v: number, min: number, max: number) =>
+  v < min ? min : v > max ? max : v;
+
+const easeInOutCubic = (t: number) =>
+  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
 /**
- * Real-Time Procedural Cartoon-to-ASCII Renderer.
+ * Real-Time Procedural Cartoon-to-ASCII Renderer with liquid spatial warp & glyph morph transitions.
  * - idle: ONLY two huge, super-expressive googly eyes (independent jiggle physics,
  *         cursor tracking, speed-reactive widen, blinking, and happy boop squint).
  * - projects: Live shaded procedural cartoons for Voice AI, Discord Music, and Multiagent YouTube.
  */
-export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({ mode }) => {
+export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
+  mode,
+  onResetIdle,
+}) => {
   const displayCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const modeRef = useRef<AsciiMode>(mode);
+  const morphRef = useRef<{
+    fromMode: AsciiMode;
+    toMode: AsciiMode;
+    startTime: number;
+    duration: number;
+    active: boolean;
+    swirlDir: 1 | -1;
+    frozenFrom: Uint8ClampedArray | null;
+  }>({
+    fromMode: mode,
+    toMode: mode,
+    startTime: 0,
+    duration: MORPH_DURATION_MS,
+    active: false,
+    swirlDir: 1,
+    frozenFrom: null,
+  });
+  const lastBlendedRef = useRef<Uint8ClampedArray | null>(null);
   const pointerRef = useRef({
     nx: 0,
     ny: 0,
@@ -33,7 +62,44 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({ mode
   const boopUntilRef = useRef(0);
 
   useEffect(() => {
-    modeRef.current = mode;
+    const m = morphRef.current;
+    if (mode === m.toMode) return;
+
+    const now = performance.now();
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const duration = reducedMotion ? 220 : MORPH_DURATION_MS;
+    const rawP = m.active ? clamp((now - m.startTime) / m.duration, 0, 1) : 1;
+
+    if (m.active && rawP < 0.98) {
+      if (mode === m.fromMode && !m.frozenFrom) {
+        // Seamlessly reverse the warp when returning to the previous mode mid-transition
+        const prevFrom = m.fromMode;
+        m.fromMode = m.toMode;
+        m.toMode = prevFrom;
+        m.swirlDir = m.swirlDir === 1 ? -1 : 1;
+        m.duration = duration;
+        m.startTime = now - (1 - rawP) * duration;
+      } else {
+        // Interrupted by a 3rd mode mid-transition: freeze current visual state as source
+        m.frozenFrom = lastBlendedRef.current
+          ? new Uint8ClampedArray(lastBlendedRef.current)
+          : null;
+        m.fromMode = m.toMode;
+        m.toMode = mode;
+        m.swirlDir = m.swirlDir === 1 ? -1 : 1;
+        m.duration = duration;
+        m.startTime = now;
+      }
+      m.active = true;
+    } else {
+      m.frozenFrom = null;
+      m.fromMode = m.toMode;
+      m.toMode = mode;
+      m.swirlDir = m.swirlDir === 1 ? -1 : 1;
+      m.duration = duration;
+      m.startTime = now;
+      m.active = true;
+    }
   }, [mode]);
 
   useEffect(() => {
@@ -60,11 +126,20 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({ mode
 
     const COLS = 66;
     const ROWS = 34;
-    const offCanvas = document.createElement('canvas');
-    offCanvas.width = COLS;
-    offCanvas.height = ROWS;
-    const ctx = offCanvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return;
+    const toCanvas = document.createElement('canvas');
+    toCanvas.width = COLS;
+    toCanvas.height = ROWS;
+    const toCtx = toCanvas.getContext('2d', { willReadFrequently: true });
+    if (!toCtx) return;
+
+    const fromCanvas = document.createElement('canvas');
+    fromCanvas.width = COLS;
+    fromCanvas.height = ROWS;
+    const fromCtx = fromCanvas.getContext('2d', { willReadFrequently: true });
+    if (!fromCtx) return;
+
+    const blendedBuf = new Uint8ClampedArray(COLS * ROWS * 4);
+    lastBlendedRef.current = blendedBuf;
 
     let rafId = 0;
     let time = 0;
@@ -80,17 +155,22 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({ mode
     const obs = new ResizeObserver(resize);
     obs.observe(outCanvas);
 
-    const drawCartoonFrame = (t: number) => {
-      const curMode = modeRef.current;
+    const updatePointerPhysics = () => {
       const p = pointerRef.current;
-
       // Slightly different spring speeds for playful googly-eye lag
       p.lx += (p.nx - p.lx) * 0.14;
       p.ly += (p.ny - p.ly) * 0.14;
       p.rx += (p.nx - p.rx) * 0.085;
       p.ry += (p.ny - p.ry) * 0.085;
       p.speed *= 0.92;
+    };
 
+    const drawCartoonFrame = (
+      ctx: CanvasRenderingContext2D,
+      curMode: AsciiMode,
+      t: number,
+    ) => {
+      const p = pointerRef.current;
       const isBooped = performance.now() < boopUntilRef.current;
 
       ctx.fillStyle = '#0c0d11';
@@ -350,7 +430,35 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({ mode
 
     const renderAscii = () => {
       time += 0.032;
-      drawCartoonFrame(time);
+      updatePointerPhysics();
+
+      const m = morphRef.current;
+      const now = performance.now();
+      let isMorphing = false;
+      let rawP = 1;
+
+      if (m.active) {
+        rawP = clamp((now - m.startTime) / m.duration, 0, 1);
+        if (rawP >= 1) {
+          m.active = false;
+          m.frozenFrom = null;
+        } else {
+          isMorphing = true;
+        }
+      }
+
+      drawCartoonFrame(toCtx, m.toMode, time);
+      const toImg = toCtx.getImageData(0, 0, COLS, ROWS).data;
+
+      let fromImg: Uint8ClampedArray | null = null;
+      if (isMorphing) {
+        if (m.frozenFrom) {
+          fromImg = m.frozenFrom;
+        } else {
+          drawCartoonFrame(fromCtx, m.fromMode, time);
+          fromImg = fromCtx.getImageData(0, 0, COLS, ROWS).data;
+        }
+      }
 
       const rect = outCanvas.getBoundingClientRect();
       const w = rect.width;
@@ -359,7 +467,6 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({ mode
       outCtx.fillStyle = '#141518';
       outCtx.fillRect(0, 0, w, h);
 
-      const img = ctx.getImageData(0, 0, COLS, ROWS).data;
       const cellW = w / COLS;
       const cellH = h / ROWS;
       const fontSize = Math.max(7, Math.min(cellW * 1.45, cellH * 1.05));
@@ -368,25 +475,152 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({ mode
       outCtx.textAlign = 'center';
       outCtx.textBaseline = 'middle';
 
-      for (let y = 0; y < ROWS; y++) {
-        for (let x = 0; x < COLS; x++) {
-          const i = (y * COLS + x) * 4;
-          const r = img[i];
-          const g = img[i + 1];
-          const b = img[i + 2];
+      if (!isMorphing || !fromImg) {
+        blendedBuf.set(toImg);
 
-          const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-          if (luma < 0.08) continue;
+        for (let y = 0; y < ROWS; y++) {
+          for (let x = 0; x < COLS; x++) {
+            const i = (y * COLS + x) * 4;
+            const r = toImg[i];
+            const g = toImg[i + 1];
+            const b = toImg[i + 2];
 
-          const charIdx = Math.min(
-            ASCII_RAMP.length - 1,
-            Math.floor(luma * ASCII_RAMP.length),
-          );
-          const ch = ASCII_RAMP[charIdx];
-          if (ch === ' ') continue;
+            const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+            if (luma < 0.08) continue;
 
-          outCtx.fillStyle = `rgb(${r},${g},${b})`;
-          outCtx.fillText(ch, (x + 0.5) * cellW, (y + 0.5) * cellH);
+            const charIdx = Math.min(
+              ASCII_RAMP.length - 1,
+              Math.floor(luma * ASCII_RAMP.length),
+            );
+            const ch = ASCII_RAMP[charIdx];
+            if (ch === ' ') continue;
+
+            outCtx.fillStyle = `rgb(${r},${g},${b})`;
+            outCtx.fillText(ch, (x + 0.5) * cellW, (y + 0.5) * cellH);
+          }
+        }
+      } else {
+        const reducedMotion = m.duration <= 240;
+        const cx = COLS * 0.5;
+        const cy = ROWS * 0.5;
+        const aspect = cellW > 0 ? cellH / cellW : 1.8;
+        const maxDist = Math.hypot(cx, cy * aspect);
+        const swirlDir = m.swirlDir;
+        const timeStep = Math.floor(time * 24);
+
+        for (let y = 0; y < ROWS; y++) {
+          const dy = (y - cy) * aspect;
+          for (let x = 0; x < COLS; x++) {
+            const dx = x - cx;
+            const dist = Math.hypot(dx, dy);
+            const normDist = dist / maxDist;
+
+            // Ripple wavefront expanding outward from center with subtle organic contour
+            const waveOffset =
+              normDist * 0.3 + (0.5 + 0.5 * Math.sin(x * 0.22 - y * 0.35)) * 0.12;
+            const cellP = clamp(rawP * 1.44 - waveOffset, 0, 1);
+            const s = easeInOutCubic(cellP);
+            const crest = Math.sin(s * Math.PI);
+
+            let rFrom = 12;
+            let gFrom = 13;
+            let bFrom = 17;
+            let rTo = 12;
+            let gTo = 13;
+            let bTo = 17;
+
+            if (reducedMotion) {
+              const i = (y * COLS + x) * 4;
+              rFrom = fromImg[i];
+              gFrom = fromImg[i + 1];
+              bFrom = fromImg[i + 2];
+              rTo = toImg[i];
+              gTo = toImg[i + 1];
+              bTo = toImg[i + 2];
+            } else {
+              const radialFactor = 1 - normDist * 0.35;
+              const scanWave = Math.sin(y * 0.55 + s * 7.2) * crest;
+
+              // Outgoing scene twists & pinches away
+              const twistOut = swirlDir * s * 0.85 * radialFactor;
+              const cosOut = Math.cos(twistOut);
+              const sinOut = Math.sin(twistOut);
+              const scaleOut = 1 - s * 0.22;
+              const fx = Math.round(
+                cx + (dx * cosOut - dy * sinOut) * scaleOut + scanWave * 2.2,
+              );
+              const fy = Math.round(
+                cy + ((dx * sinOut + dy * cosOut) * scaleOut) / aspect,
+              );
+              if (fx >= 0 && fx < COLS && fy >= 0 && fy < ROWS) {
+                const fi = (fy * COLS + fx) * 4;
+                rFrom = fromImg[fi];
+                gFrom = fromImg[fi + 1];
+                bFrom = fromImg[fi + 2];
+              }
+
+              // Incoming scene untwists & settles cleanly into place
+              const invS = 1 - s;
+              const twistIn = -swirlDir * invS * 0.85 * radialFactor;
+              const cosIn = Math.cos(twistIn);
+              const sinIn = Math.sin(twistIn);
+              const scaleIn = 1 + invS * 0.24;
+              const tx = Math.round(
+                cx + (dx * cosIn - dy * sinIn) * scaleIn - scanWave * 1.8,
+              );
+              const ty = Math.round(
+                cy + ((dx * sinIn + dy * cosIn) * scaleIn) / aspect,
+              );
+              if (tx >= 0 && tx < COLS && ty >= 0 && ty < ROWS) {
+                const ti = (ty * COLS + tx) * 4;
+                rTo = toImg[ti];
+                gTo = toImg[ti + 1];
+                bTo = toImg[ti + 2];
+              }
+            }
+
+            const invS = 1 - s;
+            let r = Math.round(rFrom * invS + rTo * s);
+            let g = Math.round(gFrom * invS + gTo * s);
+            let b = Math.round(bFrom * invS + bTo * s);
+
+            const bi = (y * COLS + x) * 4;
+            blendedBuf[bi] = r;
+            blendedBuf[bi + 1] = g;
+            blendedBuf[bi + 2] = b;
+            blendedBuf[bi + 3] = 255;
+
+            const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+            if (luma < 0.08) continue;
+
+            let ch: string;
+            let jitterX = 0;
+            if (!reducedMotion && crest > 0.35) {
+              const glyphIdx = Math.abs((x * 7 + y * 13 + timeStep) % MORPH_GLYPHS.length);
+              ch = MORPH_GLYPHS[glyphIdx];
+              // Subtle zine accent flash at the morph crest (#f04491 / #eae77b)
+              const tint = (crest - 0.35) * 0.42;
+              const useYellow = (x + y) % 2 === 0;
+              const tr = useYellow ? 234 : 240;
+              const tg = useYellow ? 231 : 68;
+              const tb = useYellow ? 123 : 145;
+              r = Math.round(r + (tr - r) * tint);
+              g = Math.round(g + (tg - g) * tint);
+              b = Math.round(b + (tb - b) * tint);
+              jitterX = Math.sin(y * 0.9 + time * 18) * crest * 1.6;
+            } else {
+              const charIdx = Math.min(
+                ASCII_RAMP.length - 1,
+                Math.floor(luma * ASCII_RAMP.length),
+              );
+              ch = ASCII_RAMP[charIdx];
+            }
+
+            if (ch === ' ') continue;
+
+            outCtx.fillStyle = `rgb(${r},${g},${b})`;
+            outCtx.fillText(ch, (x + 0.5) * cellW + jitterX, (y + 0.5) * cellH);
+          }
         }
       }
 
@@ -400,18 +634,23 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({ mode
     };
   }, []);
 
-  const handleBoop = () => {
-    if (mode !== 'idle') return;
-    boopUntilRef.current = performance.now() + 950;
+  const handleClick = () => {
+    if (mode === 'idle') {
+      boopUntilRef.current = performance.now() + 950;
+    } else {
+      onResetIdle?.();
+    }
   };
 
   return (
     <div
-      onClick={handleBoop}
-      title={mode === 'idle' ? 'Click to make them squint!' : undefined}
-      className={`w-full h-full p-3.5 sm:p-4 flex items-center justify-center ${
-        mode === 'idle' ? 'cursor-pointer' : 'cursor-default'
-      }`}
+      onClick={handleClick}
+      title={
+        mode === 'idle'
+          ? 'Click to make them squint!'
+          : 'Click to morph back to googly eyes'
+      }
+      className="w-full h-full p-3.5 sm:p-4 flex items-center justify-center cursor-pointer"
     >
       <div className="w-full h-full rounded-xl overflow-hidden border-[2px] border-[#141518] shadow-[5px_5px_0px_#141518] bg-[#141518]">
         <canvas ref={displayCanvasRef} className="block w-full h-full" />

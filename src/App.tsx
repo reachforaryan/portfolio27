@@ -28,7 +28,9 @@ export const App: React.FC = () => {
     hoveredIdx !== null ? PROJECTS[hoveredIdx].id : 'idle';
 
   const cycleProject = (delta: number) => {
-    setActiveIdx((prev) => (prev + delta + PROJECTS.length) % PROJECTS.length);
+    const next = (activeIdx + delta + PROJECTS.length) % PROJECTS.length;
+    setActiveIdx(next);
+    setHoveredIdx(next);
   };
 
   useEffect(() => {
@@ -43,7 +45,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeView]);
+  }, [activeView, activeIdx]);
 
   // Smooth GSAP in-place view transition
   useEffect(() => {
@@ -243,9 +245,12 @@ export const App: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Procedural ASCII Engine (Cute eye-tracking face on idle, project animation on hover!) */}
+                {/* Procedural ASCII Engine (Cute eye-tracking face on idle, project animation on hover/swap!) */}
                 <div className="flex-1 min-h-0 flex items-center justify-center">
-                  <ProceduralAsciiStage mode={asciiMode} />
+                  <ProceduralAsciiStage
+                    mode={asciiMode}
+                    onResetIdle={() => setHoveredIdx(null)}
+                  />
                 </div>
 
                 <div className="relative z-20 px-4 pb-2.5 flex items-center justify-between font-mono-spec text-[10px] font-semibold text-[#141518]/80 pointer-events-none">
@@ -259,7 +264,13 @@ export const App: React.FC = () => {
               </section>
 
               {/* ZONE C (Bottom-Left, 4 cols × 5 rows): Bubblegum Pink Project Index */}
-              <section className="lg:col-span-4 lg:row-span-5 bg-[#f9b4d0] border-b-[1.5px] lg:border-b-0 lg:border-r-[1.5px] border-[#141518] flex flex-col justify-between overflow-hidden">
+              <section
+                onMouseLeave={() => {
+                  setHoveredIdx(null);
+                  setCursorLabel(null);
+                }}
+                className="lg:col-span-4 lg:row-span-5 bg-[#f9b4d0] border-b-[1.5px] lg:border-b-0 lg:border-r-[1.5px] border-[#141518] flex flex-col justify-between overflow-hidden"
+              >
                 <div className="px-4 py-2 border-b-[1.5px] border-[#141518] flex items-center justify-between">
                   <span className="font-mono-spec text-[10px] font-bold uppercase tracking-[0.12em] text-[#141518]">
                     Projects — Hover to Morph
@@ -284,13 +295,7 @@ export const App: React.FC = () => {
                   </div>
                 </div>
 
-                <div
-                  onMouseLeave={() => {
-                    setHoveredIdx(null);
-                    setCursorLabel(null);
-                  }}
-                  className="flex-1 flex flex-col divide-y-[1.5px] divide-[#141518]"
-                >
+                <div className="flex-1 flex flex-col divide-y-[1.5px] divide-[#141518]">
                   {PROJECTS.map((project, idx) => {
                     const isSelected = idx === activeIdx;
                     return (
