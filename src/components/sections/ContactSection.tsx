@@ -5,6 +5,7 @@ import {
   ContactAsciiStage,
   type ContactAsciiState,
 } from '../ContactAsciiStage';
+import { playClick, playSuccess } from '../../utils/zineAudio';
 
 const WEB3FORMS_ENDPOINT = 'https://api.web3forms.com/submit';
 const MIN_SENDING_BEAT_MS = 620;
@@ -66,6 +67,7 @@ export const ContactSection: React.FC = () => {
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(PROFILE.email);
+      playSuccess();
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2200);
     } catch {
@@ -74,6 +76,7 @@ export const ContactSection: React.FC = () => {
   };
 
   const handleReset = () => {
+    playClick();
     setStatus('idle');
     setReceipt(null);
     setErrorMsg(null);
@@ -165,6 +168,7 @@ export const ContactSection: React.FC = () => {
       setSubject('');
       setMessage('');
       setStatus('sent');
+      playSuccess();
     } catch (err) {
       const elapsed = performance.now() - startedAt;
       if (elapsed < 350) {
