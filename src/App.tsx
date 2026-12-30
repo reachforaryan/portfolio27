@@ -3,14 +3,24 @@ import gsap from 'gsap';
 import { NAV_ITEMS, PROFILE, PROJECTS, type SectionId } from './data/portfolio';
 import { MarkerArrowCurved, MarkerStarDoodle } from './components/MarkerDoodles';
 import { ProjectStageHero } from './components/ProjectStageHero';
-import { ProceduralAsciiStage, type AsciiMode } from './components/ProceduralAsciiStage';
+import {
+  ProceduralAsciiStage,
+  type AsciiMode,
+  type EyeMood,
+} from './components/ProceduralAsciiStage';
 import { ZineLoader } from './components/ZineLoader';
 import { SignalCursor } from './components/SignalCursor';
 import { DecryptedText, TextPressure, TiltedCard } from './components/ReactBitsKit';
+import { ZineCommandPalette } from './components/ZineCommandPalette';
 import { ProjectsSection } from './components/sections/ProjectsSection';
 import { ExperienceSection } from './components/sections/ExperienceSection';
 import { SkillsSection } from './components/sections/SkillsSection';
 import { ContactSection } from './components/sections/ContactSection';
+import {
+  playClick,
+  playSuccess,
+  setSfxEnabled,
+} from './utils/zineAudio';
 
 type ViewId = 'home' | SectionId;
 
@@ -21,6 +31,25 @@ const getViewFromHash = (): ViewId => {
   return VALID_SECTIONS.includes(raw) ? raw : 'home';
 };
 
+const NAV_HINTS: Record<SectionId, { line: string; mood: EyeMood }> = {
+  projects: {
+    line: '3 shipped AI builds — voice calls, music bots, and video pipelines.',
+    mood: 'normal',
+  },
+  experience: {
+    line: '2× AI Intern at Beans.AI · 85–88% RAG evals & 60% faster geospatial checks.',
+    mood: 'cool',
+  },
+  skills: {
+    line: 'LangGraph, FastAPI, PyTorch, Twilio, ChromaDB, Milvus & more.',
+    mood: 'normal',
+  },
+  contact: {
+    line: 'Send me a direct email right here — no mail app needed.',
+    mood: 'starry',
+  },
+};
+
 export const App: React.FC = () => {
   const [activeView, setActiveView] = useState<ViewId>(getViewFromHash);
   const [activeIdx, setActiveIdx] = useState(0);
@@ -29,20 +58,83 @@ export const App: React.FC = () => {
   const [asciiReady, setAsciiReady] = useState(false);
   const [loaderDone, setLoaderDone] = useState(false);
 
+  // Practical Googly-Eyes Companion, ⌘K Palette & Opt-In SFX
+  const [eyeMood, setEyeMood] = useState<EyeMood>('normal');
+  const [companionNote, setCompanionNote] = useState<string | null>(null);
+  const [boopCount, setBoopCount] = useState(0);
+  const [copiedEmail, setCopiedEmail] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [sfxOn, setSfxOn] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
   const stageRef = useRef<HTMLDivElement>(null);
   const viewWrapRef = useRef<HTMLDivElement>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const activeProject = PROJECTS[activeIdx] ?? PROJECTS[0];
   const asciiMode: AsciiMode =
     hoveredIdx !== null ? PROJECTS[hoveredIdx].id : 'idle';
 
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToastMsg(null), 2200);
+  }, []);
+
   const navigateTo = useCallback((view: ViewId) => {
+    playClick();
     setActiveView(view);
     const nextHash = view === 'home' ? '' : `#${view}`;
     if (window.location.hash !== nextHash) {
       window.history.pushState(null, '', nextHash || window.location.pathname);
     }
   }, []);
+
+  const handleToggleSfx = useCallback(() => {
+    setSfxOn((prev) => {
+      const next = !prev;
+      setSfxEnabled(next);
+      showToast(next ? 'Sound effects ON ♪' : 'Sound effects OFF');
+      return next;
+    });
+  }, [showToast]);
+
+  const handleCopyEmail = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(PROFILE.email);
+      playSuccess();
+      setCopiedEmail(true);
+      setBoopCount((n) => n + 1);
+      setCompanionNote(`Copied ${PROFILE.email} ✓`);
+      showToast(`Copied ${PROFILE.email}`);
+      window.setTimeout(() => {
+        setCopiedEmail(false);
+        setCompanionNote(null);
+      }, 2200);
+    } catch {
+      window.location.href = `mailto:${PROFILE.email}`;
+    }
+  }, [showToast]);
+
+  const handleCopyPhone = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(PROFILE.phone);
+      playSuccess();
+      showToast(`Copied ${PROFILE.phone}`);
+    } catch {
+      window.location.href = `tel:${PROFILE.phone}`;
+    }
+  }, [showToast]);
+
+  const handleBoopFromOutside = useCallback(() => {
+    if (activeView !== 'home') {
+      navigateTo('home');
+    }
+    setHoveredIdx(null);
+    setBoopCount((n) => n + 1);
+    setCompanionNote('Hehe — try whipping your cursor fast to make me dizzy!');
+    window.setTimeout(() => setCompanionNote(null), 2400);
+  }, [activeView, navigateTo]);
 
   useEffect(() => {
     const syncFromUrl = () => setActiveView(getViewFromHash());
@@ -56,6 +148,7 @@ export const App: React.FC = () => {
 
   const cycleProject = useCallback(
     (delta: number) => {
+      playClick();
       const next = (activeIdx + delta + PROJECTS.length) % PROJECTS.length;
       setActiveIdx(next);
       setHoveredIdx(next);
@@ -65,6 +158,15 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        playClick();
+        setPaletteOpen((prev) => !prev);
+        return;
+      }
+
+      if (paletteOpen) return;
+
       const target = e.target as HTMLElement | null;
       const isTyping =
         target &&
@@ -82,7 +184,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeView, cycleProject, navigateTo]);
+  }, [activeView, cycleProject, navigateTo, paletteOpen]);
 
   // Smooth GSAP in-place view transition
   useEffect(() => {
@@ -96,6 +198,23 @@ export const App: React.FC = () => {
       tween.kill();
     };
   }, [activeView]);
+
+  const activeCompanionLine =
+    asciiMode !== 'idle'
+      ? `Previewing ${PROJECTS[hoveredIdx ?? 0].title} — click canvas to open case study.`
+      : companionNote ??
+        'Hover any tab for a quick preview, or grab my email / resume below.';
+
+  const doodleLabel =
+    asciiMode !== 'idle'
+      ? 'click to open!'
+      : eyeMood === 'cool'
+        ? 'shades on!'
+        : eyeMood === 'starry'
+          ? 'say hi! ✦'
+          : copiedEmail
+            ? 'copied! ✓'
+            : 'click to boop!';
 
   return (
     <div
@@ -116,8 +235,35 @@ export const App: React.FC = () => {
       {/* Custom GSAP Magnetic Cursor */}
       <SignalCursor label={cursorLabel} />
 
+      {/* ⌘K Zine Command Palette */}
+      <ZineCommandPalette
+        open={paletteOpen}
+        sfxOn={sfxOn}
+        onClose={() => setPaletteOpen(false)}
+        onNavigate={(view) => navigateTo(view)}
+        onOpenProject={(idx) => {
+          setActiveIdx(idx);
+          navigateTo('projects');
+        }}
+        onCopyEmail={handleCopyEmail}
+        onCopyPhone={handleCopyPhone}
+        onToggleSfx={handleToggleSfx}
+        onBoopEyes={handleBoopFromOutside}
+      />
+
+      {/* Compact Zine Toast Notification */}
+      {toastMsg && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 right-4 z-[85] bg-[#141518] text-white border-[1.5px] border-[#141518] shadow-[4px_4px_0px_#f04491] px-3.5 py-2 font-mono-spec text-xs font-bold uppercase tracking-wider"
+        >
+          {toastMsg}
+        </div>
+      )}
+
       {/* ====================================================================
-          TOP EDITORIAL ZINE HEADER (1-Click In-Place Navigation)
+          TOP EDITORIAL ZINE HEADER (1-Click In-Place Navigation + ⌘K + SFX)
          ==================================================================== */}
       <header className="relative z-30 w-full px-4 sm:px-7 py-2.5 flex flex-wrap items-center justify-between gap-3 border-b-[1.5px] border-[#141518] bg-[#f6f3ec] shrink-0 select-none">
         <button
@@ -157,6 +303,15 @@ export const App: React.FC = () => {
                 key={item.id}
                 type="button"
                 onClick={() => navigateTo(item.id)}
+                onMouseEnter={() => {
+                  const hint = NAV_HINTS[item.id];
+                  setCompanionNote(hint.line);
+                  setEyeMood(hint.mood);
+                }}
+                onMouseLeave={() => {
+                  setCompanionNote(null);
+                  setEyeMood('normal');
+                }}
                 aria-current={isActive ? 'page' : undefined}
                 className={`px-3 py-1 text-xs font-bold uppercase tracking-[0.06em] transition-colors cursor-pointer whitespace-nowrap border ${
                   isActive
@@ -170,12 +325,45 @@ export const App: React.FC = () => {
           })}
         </nav>
 
-        <div className="hidden md:flex items-center gap-4 text-xs font-semibold text-[#141518]">
+        <div className="hidden md:flex items-center gap-2.5 text-xs font-semibold text-[#141518]">
+          <button
+            type="button"
+            onClick={handleToggleSfx}
+            title="Toggle synthesized zine sound effects"
+            className={`px-2.5 py-1 font-mono-spec text-[10.5px] font-bold uppercase tracking-wider border-[1.5px] border-[#141518] transition-colors cursor-pointer ${
+              sfxOn
+                ? 'bg-[#eae77b] text-[#141518] shadow-[2px_2px_0px_#141518]'
+                : 'bg-white text-[#141518]/75 hover:bg-[#f9b4d0]/40'
+            }`}
+          >
+            {sfxOn ? '♪ SFX ON' : '♪ SFX'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playClick();
+              setPaletteOpen(true);
+            }}
+            title="Open quick command menu (⌘K)"
+            className="btn-chrome px-2.5 py-1 font-mono-spec text-[10.5px] font-bold uppercase tracking-wider cursor-pointer"
+          >
+            ⌘K
+          </button>
+
           <a
             href={PROFILE.githubUrl}
             target="_blank"
             rel="noreferrer"
-            className="hover:text-[#f04491] transition-colors"
+            onMouseEnter={() => {
+              setEyeMood('cool');
+              setCompanionNote('Check out my public repos on GitHub.');
+            }}
+            onMouseLeave={() => {
+              setEyeMood('normal');
+              setCompanionNote(null);
+            }}
+            className="hover:text-[#f04491] transition-colors pl-1"
           >
             GitHub
           </a>
@@ -191,6 +379,14 @@ export const App: React.FC = () => {
             href={PROFILE.resumeUrl}
             target="_blank"
             rel="noreferrer"
+            onMouseEnter={() => {
+              setEyeMood('cool');
+              setCompanionNote("1-page Resume PDF · VIT '26 (8.46 CGPA) + 2× Beans.AI.");
+            }}
+            onMouseLeave={() => {
+              setEyeMood('normal');
+              setCompanionNote(null);
+            }}
             className="btn-chrome px-3 py-1 text-xs font-bold uppercase tracking-wider"
           >
             Resume PDF ↗
@@ -260,6 +456,10 @@ export const App: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => navigateTo('projects')}
+                      onMouseEnter={() => {
+                        setCompanionNote(NAV_HINTS.projects.line);
+                      }}
+                      onMouseLeave={() => setCompanionNote(null)}
                       className="btn-ink-solid px-4 py-2 text-xs font-bold uppercase tracking-wider cursor-pointer"
                     >
                       See My Work →
@@ -267,6 +467,14 @@ export const App: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => navigateTo('contact')}
+                      onMouseEnter={() => {
+                        setEyeMood('starry');
+                        setCompanionNote(NAV_HINTS.contact.line);
+                      }}
+                      onMouseLeave={() => {
+                        setEyeMood('normal');
+                        setCompanionNote(null);
+                      }}
                       className="btn-chrome px-4 py-2 text-xs font-bold uppercase tracking-wider cursor-pointer"
                     >
                       Say Hi
@@ -283,38 +491,101 @@ export const App: React.FC = () => {
                 </div>
               </section>
 
-              {/* ZONE B (Top-Right, 5 cols × 7 rows): Sky-Blue Block + Procedural ASCII Stage */}
-              <section className="flex lg:col-span-5 lg:row-span-7 h-60 sm:h-72 lg:h-auto relative bg-[#a6d3f5] border-b-[1.5px] border-[#141518] flex-col justify-between overflow-hidden select-none">
+              {/* ZONE B (Top-Right, 5 cols × 7 rows): Sky-Blue Practical Googly-Eyes Companion */}
+              <section className="flex lg:col-span-5 lg:row-span-7 h-72 sm:h-80 lg:h-auto relative bg-[#a6d3f5] border-b-[1.5px] border-[#141518] flex-col justify-between overflow-hidden select-none">
                 <div className="relative z-20 px-4 pt-3 flex items-start justify-between pointer-events-none">
                   <div className="bg-white border-[1.5px] border-[#141518] px-2.5 py-0.5 font-mono-spec text-[10px] font-bold uppercase tracking-wider shadow-[2px_2px_0px_#141518]">
                     {asciiMode === 'idle'
-                      ? 'ASCII // GOOGLY EYES'
+                      ? 'ASCII // COMPANION'
                       : `ASCII // ${PROJECTS[hoveredIdx ?? 0].title}`}
                   </div>
                   <div className="flex items-start gap-1">
                     <span className="font-annotation text-lg font-bold text-[#141518] -rotate-2 leading-none">
-                      {asciiMode === 'idle' ? 'click to boop!' : 'hover preview!'}
+                      {doodleLabel}
                     </span>
-                    <MarkerArrowCurved className="w-8 h-6 mt-1 -scale-x-100" />
+                    <MarkerArrowCurved className="w-7 h-5 mt-1 -scale-x-100" />
                   </div>
                 </div>
 
-                {/* Procedural ASCII Engine (Eye-tracking face on idle, project animation on hover/swap) */}
+                {/* Procedural ASCII Engine (Reactive Googly Eyes + Project Morphs) */}
                 <div className="flex-1 min-h-0 flex items-center justify-center">
                   <ProceduralAsciiStage
                     mode={asciiMode}
+                    mood={copiedEmail ? 'happy' : eyeMood}
+                    boopTrigger={boopCount}
                     onResetIdle={() => setHoveredIdx(null)}
+                    onOpenProject={() => navigateTo('projects')}
+                    onBoop={() => {
+                      setCompanionNote('Hehe — try whipping your cursor fast!');
+                      window.setTimeout(() => setCompanionNote(null), 2200);
+                    }}
                     onReady={() => setAsciiReady(true)}
                   />
                 </div>
 
-                <div className="relative z-20 px-4 pb-2.5 flex items-center justify-between font-mono-spec text-[10px] font-semibold text-[#141518]/80 pointer-events-none">
-                  <span>
-                    {asciiMode === 'idle'
-                      ? 'EYES FOLLOW YOUR CURSOR'
-                      : 'HOVER A PROJECT TO SWITCH'}
-                  </span>
-                  <span>INTERACTIVE ASCII</span>
+                {/* Practical Companion Dock: Dynamic Preview Line + 1-Click Recruiter Shortcuts */}
+                <div className="relative z-20 px-3.5 sm:px-4 pb-3 space-y-2">
+                  <div className="bg-[#f6f3ec] border-[1.5px] border-[#141518] shadow-[2px_2px_0px_#141518] px-2.5 py-1.5 text-[11px] font-medium text-[#141518] truncate">
+                    <span className="font-mono-spec font-bold text-[#f04491] mr-1.5">
+                      →
+                    </span>
+                    {activeCompanionLine}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleCopyEmail}
+                      onMouseEnter={() => {
+                        setEyeMood('starry');
+                        setCompanionNote(`${PROFILE.email} — click to copy.`);
+                      }}
+                      onMouseLeave={() => {
+                        setEyeMood('normal');
+                        setCompanionNote(null);
+                      }}
+                      className={`px-2 py-1 border-[1.5px] border-[#141518] shadow-[2px_2px_0px_#141518] font-mono-spec text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer truncate ${
+                        copiedEmail
+                          ? 'bg-[#eae77b] text-[#141518]'
+                          : 'bg-white text-[#141518] hover:bg-[#eae77b]'
+                      }`}
+                    >
+                      {copiedEmail ? 'Copied ✓' : 'Copy Email'}
+                    </button>
+
+                    <a
+                      href={PROFILE.resumeUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => playClick()}
+                      onMouseEnter={() => {
+                        setEyeMood('cool');
+                        setCompanionNote("1-page Resume PDF · VIT '26 + 2× Beans.AI.");
+                      }}
+                      onMouseLeave={() => {
+                        setEyeMood('normal');
+                        setCompanionNote(null);
+                      }}
+                      className="px-2 py-1 bg-white hover:bg-[#f9b4d0] border-[1.5px] border-[#141518] shadow-[2px_2px_0px_#141518] font-mono-spec text-[10px] font-bold uppercase tracking-wider text-center text-[#141518] transition-colors truncate"
+                    >
+                      Resume ↗
+                    </a>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playClick();
+                        setPaletteOpen(true);
+                      }}
+                      onMouseEnter={() => {
+                        setCompanionNote('Jump to any section, repo, or quick action.');
+                      }}
+                      onMouseLeave={() => setCompanionNote(null)}
+                      className="px-2 py-1 bg-[#141518] text-white hover:bg-[#f04491] border-[1.5px] border-[#141518] shadow-[2px_2px_0px_#141518] font-mono-spec text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer truncate"
+                    >
+                      ⌘K Jump
+                    </button>
+                  </div>
                 </div>
               </section>
 
