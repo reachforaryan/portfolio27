@@ -49,7 +49,6 @@ export const App: React.FC = () => {
   const [activeView, setActiveView] = useState<ViewId>(getViewFromHash);
   const [activeIdx, setActiveIdx] = useState(0);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const [cursorLabel, setCursorLabel] = useState<string | null>(null);
   const [asciiReady, setAsciiReady] = useState(false);
   const [loaderDone, setLoaderDone] = useState(false);
 
@@ -76,7 +75,6 @@ export const App: React.FC = () => {
   }, []);
 
   const navigateTo = useCallback((view: ViewId) => {
-    setCursorLabel(null);
     setHoveredIdx(null);
     setEyeMood('normal');
     setCompanionNote(null);
@@ -170,9 +168,8 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeView, cycleProject, navigateTo, paletteOpen]);
 
-  // Smooth GSAP in-place view transition & always clear stale hover cursor
+  // Smooth GSAP in-place view transition
   useEffect(() => {
-    setCursorLabel(null);
     setHoveredIdx(null);
     if (!viewWrapRef.current) return;
     const tween = gsap.fromTo(
@@ -219,7 +216,7 @@ export const App: React.FC = () => {
       )}
 
       {/* Custom GSAP Magnetic Cursor */}
-      <SignalCursor label={cursorLabel} />
+      <SignalCursor />
 
       {/* ⌘K Zine Command Palette */}
       <ZineCommandPalette
@@ -253,9 +250,8 @@ export const App: React.FC = () => {
         <div className="flex items-center justify-between md:justify-start md:justify-self-start">
           <button
             type="button"
+            data-cursor="HOME"
             onClick={() => navigateTo('home')}
-            onMouseEnter={() => setCursorLabel('HOME')}
-            onMouseLeave={() => setCursorLabel(null)}
             className="flex items-center gap-1.5 cursor-pointer group"
           >
             <span className="font-poster text-xl tracking-[0.02em] text-[#141518] group-hover:text-[#f04491] transition-colors">
@@ -572,7 +568,6 @@ export const App: React.FC = () => {
               <section
                 onMouseLeave={() => {
                   setHoveredIdx(null);
-                  setCursorLabel(null);
                 }}
                 className="lg:col-span-4 lg:row-span-5 bg-[#f9b4d0] border-b-[1.5px] lg:border-b-0 lg:border-r-[1.5px] border-[#141518] flex flex-col justify-between overflow-hidden"
               >
@@ -607,13 +602,12 @@ export const App: React.FC = () => {
                       <button
                         key={project.id}
                         type="button"
+                        data-cursor="PREVIEW"
                         onMouseEnter={() => {
                           setActiveIdx(idx);
                           setHoveredIdx(idx);
-                          setCursorLabel('PREVIEW');
                         }}
                         onClick={() => {
-                          setCursorLabel(null);
                           setActiveIdx(idx);
                           navigateTo('projects');
                         }}
@@ -660,14 +654,14 @@ export const App: React.FC = () => {
               <section className="hidden lg:grid lg:col-span-8 lg:row-span-5 bg-[#eae77b] grid-cols-12 overflow-hidden">
                 {/* Left 5 cols of Zone D: Flush Editorial Project Preview */}
                 <div className="col-span-5 border-r-[1.5px] border-[#141518]/25 p-3.5 flex items-center justify-center overflow-hidden">
-                  <TiltedCard
-                    onClick={() => navigateTo('projects')}
-                    onMouseEnter={() => setCursorLabel('OPEN')}
-                    onMouseLeave={() => setCursorLabel(null)}
-                    className="w-full h-full cursor-pointer"
-                  >
-                    <ProjectStageHero projectId={activeProject.id} />
-                  </TiltedCard>
+                  <div data-cursor="OPEN" className="w-full h-full">
+                    <TiltedCard
+                      onClick={() => navigateTo('projects')}
+                      className="w-full h-full cursor-pointer"
+                    >
+                      <ProjectStageHero projectId={activeProject.id} />
+                    </TiltedCard>
+                  </div>
                 </div>
 
                 {/* Right 7 cols of Zone D: Rich Project Details */}

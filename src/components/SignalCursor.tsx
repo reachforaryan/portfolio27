@@ -1,17 +1,19 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 
-interface SignalCursorProps {
-  label: string | null;
-}
-
-export const SignalCursor: React.FC<SignalCursorProps> = ({ label }) => {
+export const SignalCursor: React.FC = () => {
   const ringRef = useRef<HTMLDivElement>(null);
   const dotRef = useRef<HTMLDivElement>(null);
+  const [label, setLabel] = useState<string | null>(null);
 
   useEffect(() => {
-    // Only enable custom cursor on fine-pointer desktop devices
-    if (window.matchMedia('(pointer: coarse)').matches) return;
+    // Only enable custom cursor on fine-pointer hover-capable desktop devices
+    if (
+      window.matchMedia('(pointer: coarse)').matches ||
+      !window.matchMedia('(hover: hover)').matches
+    ) {
+      return;
+    }
 
     const ring = ringRef.current;
     const dot = dotRef.current;
@@ -22,24 +24,45 @@ export const SignalCursor: React.FC<SignalCursorProps> = ({ label }) => {
     const xDot = gsap.quickTo(dot, 'x', { duration: 0.08, ease: 'power2.out' });
     const yDot = gsap.quickTo(dot, 'y', { duration: 0.08, ease: 'power2.out' });
 
+    const resolveLabel = (target: EventTarget | null) => {
+      const el = target instanceof Element ? target : null;
+      const tagged = el?.closest('[data-cursor]');
+      const next = tagged?.getAttribute('data-cursor') || null;
+      setLabel((prev) => (prev === next ? prev : next));
+    };
+
     const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
       ring.style.opacity = '1';
       dot.style.opacity = '1';
       xRing(e.clientX);
       yRing(e.clientY);
       xDot(e.clientX);
       yDot(e.clientY);
+      resolveLabel(e.target);
     };
+
+    const clearLabel = () => setLabel(null);
 
     const onLeave = () => {
       ring.style.opacity = '0';
       dot.style.opacity = '0';
+      setLabel(null);
     };
 
-    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('click', clearLabel, true);
+    window.addEventListener('popstate', clearLabel);
+    window.addEventListener('hashchange', clearLabel);
+    window.addEventListener('blur', onLeave);
     document.addEventListener('pointerleave', onLeave);
+
     return () => {
       window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('click', clearLabel, true);
+      window.removeEventListener('popstate', clearLabel);
+      window.removeEventListener('hashchange', clearLabel);
+      window.removeEventListener('blur', onLeave);
       document.removeEventListener('pointerleave', onLeave);
     };
   }, []);
