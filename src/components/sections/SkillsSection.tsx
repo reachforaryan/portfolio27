@@ -17,18 +17,18 @@ export const SkillsSection: React.FC = () => {
       <div className="px-6 sm:px-9 py-4 border-b-[1.5px] border-[#141518] bg-[#f6f3ec] flex flex-wrap items-baseline justify-between gap-3 shrink-0">
         <div className="flex items-baseline gap-4">
           <h2 className="font-poster text-3xl sm:text-4xl uppercase leading-none text-[#141518]">
-            TECHNICAL STACK
+            WHAT I BUILD WITH
           </h2>
           <span className="font-editorial italic text-xl text-[#141518]/75 hidden sm:inline">
-            Languages, models, databases &amp; production infrastructure.
+            The stack behind my AI agents, voice pipelines, and backends.
           </span>
         </div>
         <span className="font-annotation text-2xl font-bold text-[#f04491] -rotate-2">
-          tools i build with!
+          my daily toolkit!
         </span>
       </div>
 
-      {/* Vibrant 6-Block Color-Blocked Zine Grid (Create Your Voice inspiration) */}
+      {/* Vibrant 6-Block Color-Blocked Zine Grid */}
       <div className="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
         {SKILL_GROUPS.map((group, idx) => {
           const theme = TILE_THEMES[idx % TILE_THEMES.length];
@@ -48,11 +48,14 @@ export const SkillsSection: React.FC = () => {
                 </span>
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 <h3 className="font-poster text-2xl sm:text-3xl uppercase leading-none">
                   {group.category}
                 </h3>
-                <p className="font-mono-spec text-xs sm:text-[13px] leading-[1.85] opacity-90">
+                <p className="font-editorial italic text-base sm:text-lg leading-snug opacity-85">
+                  {group.note}
+                </p>
+                <p className="font-mono-spec text-xs sm:text-[13px] leading-[1.8] opacity-95 pt-1">
                   {group.items.join('  /  ')}
                 </p>
               </div>

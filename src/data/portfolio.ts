@@ -1,4 +1,4 @@
-export type SectionId = 'about' | 'projects' | 'experience' | 'skills' | 'contact';
+export type SectionId = 'projects' | 'experience' | 'skills' | 'contact';
 
 export interface NavItem {
   id: SectionId;
@@ -11,9 +11,11 @@ export interface ProjectItem {
   year: string;
   category: string;
   tagline: string;
-  signalNote: string;
   stack: string[];
   highlights: string[];
+  problem: string;
+  approach: string;
+  outcome: string;
   metric: string;
   githubUrl: string;
 }
@@ -29,11 +31,11 @@ export interface ExperienceItem {
 
 export interface SkillGroup {
   category: string;
+  note: string;
   items: string[];
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { id: 'about', label: 'About' },
   { id: 'projects', label: 'Projects' },
   { id: 'experience', label: 'Experience' },
   { id: 'skills', label: 'Skills' },
@@ -44,18 +46,16 @@ export const PROFILE = {
   firstName: 'ARYAN',
   lastName: 'SINGH',
   fullName: 'Aryan Singh',
-  role: 'AI & Multi-Agent Systems Engineer',
+  role: 'AI & Backend Engineer',
   statement:
-    'Building real-time voice agents, stateful LangGraph orchestration, and autonomous multi-agent software.',
-  extendedBio:
-    'Computer Science undergraduate at Vellore Institute of Technology (Class of 2026, CGPA 8.46) and two-time Artificial Intelligence Intern at Beans.AI. My work focuses on retrieval-augmented intelligence, low-latency voice interfaces, and resilient multi-agent workflows.',
+    'I build AI voice agents that pick up real calls, music bots with zero lag, and multi-agent tools that hold up outside a demo.',
   education: {
     school: 'Vellore Institute of Technology',
     degree: 'B.Tech in Computer Science',
     year: '2026',
     cgpa: '8.46',
   },
-  availability: 'Available for AI Engineering Roles',
+  availability: 'Open to AI & Backend Roles',
   email: 'reachforaryan@gmail.com',
   phone: '+91 88262 81309',
   githubUrl: 'https://github.com/reachforaryan',
@@ -68,46 +68,64 @@ export const PROJECTS: ProjectItem[] = [
     id: 'voice-ai',
     title: 'Voice AI Customer Agent',
     year: '2026',
-    category: 'Bidirectional Voice · Stateful LangGraph',
-    tagline: 'Real-time voice and chat support across phone, browser, and text with per-session memory.',
-    signalNote: 'move cursor across the 3 live voice channels!',
+    category: 'Live Voice · Phone & Browser',
+    tagline:
+      'A support agent you can actually call on the phone, talk to in the browser, or message over chat.',
     stack: ['Python', 'FastAPI', 'LangGraph', 'Twilio', 'WebSockets'],
     highlights: [
-      'Engineered a bidirectional voice pipeline (Twilio Media Streams, FastAPI WebSockets, Whisper, OpenAI TTS) supporting live phone calls, browser voice, and text chat.',
-      'Built a stateful LangGraph agent with MemorySaver and OpenAI tool calling, automating order lookups, policy Q&A, callbacks, and human escalation.',
+      'Wired up live two-way audio over Twilio Media Streams, FastAPI WebSockets, Whisper, and OpenAI TTS so callers can interrupt and talk naturally.',
+      'Built a LangGraph agent with session memory and tool calls that checks orders, answers policy questions, books callbacks, and hands off to a human when needed.',
     ],
-    metric: '3 Channels · 4 Automated Workflows',
-    githubUrl: 'https://github.com/reachforaryan',
+    problem:
+      'Most support bots break the second a customer switches channels or asks a real follow-up question about their order.',
+    approach:
+      'I connected live phone audio (Twilio), browser voice, and text chat to one FastAPI backend and a LangGraph agent that keeps track of each session and calls real support tools.',
+    outcome:
+      'Handles live phone calls, browser voice, and chat end-to-end across 4 automated support flows, with clean escalation to a human agent.',
+    metric: 'Phone · Browser · Chat',
+    githubUrl: 'https://github.com/reachforaryan/Voice-AI-Customer-Agent',
   },
   {
     id: 'discord-music',
     title: 'Discord Music Agent',
     year: '2025',
     category: 'Conversational Audio · TypeScript',
-    tagline: 'Isolated per-server Gemini agents with gapless multi-platform WebM/Opus audio passthrough.',
-    signalNote: '3 music platforms · bit-exact passthrough!',
+    tagline:
+      'A Discord music bot you can talk to like a friend — ask for a vibe, build playlists together, and play tracks with zero lag.',
     stack: ['TypeScript', 'Node.js', 'Gemini', 'Discord.js'],
     highlights: [
-      'Built isolated per-server Gemini agents in TypeScript and Discord.js for natural-language track discovery, interactive playlist drafting, and AI-assisted queue refinement.',
-      'Integrated YouTube Music, Spotify, and Apple Music with bit-exact WebM/Opus passthrough and track prefetching for gapless transitions with zero transcoding overhead.',
+      'Gave every Discord server its own isolated Gemini assistant so members can ask for songs in plain English, draft playlists, and tweak the queue mid-session.',
+      'Streams YouTube Music, Spotify, and Apple Music with direct WebM/Opus passthrough and track prefetching for instant, gapless playback.',
     ],
-    metric: '3 Music Platforms · Zero Transcoding',
-    githubUrl: 'https://github.com/reachforaryan',
+    problem:
+      'Classic Discord music bots rely on clunky slash commands and waste CPU re-encoding audio, causing noticeable gaps between songs.',
+    approach:
+      'I built per-server Gemini agents in TypeScript/Discord.js for natural-language requests, paired with direct Opus audio passthrough and look-ahead track prefetching.',
+    outcome:
+      'Works across YouTube Music, Spotify, and Apple Music with zero transcoding overhead and gapless transitions between tracks.',
+    metric: '3 Platforms · Gapless Audio',
+    githubUrl: 'https://github.com/reachforaryan/Discord-music-agent',
   },
   {
     id: 'multiagent-youtube',
     title: 'Multiagent YouTube',
     year: '2025',
-    category: 'Autonomous Media Pipeline',
-    tagline: 'Single-topic to complete short-form video via coordinated scripting, voicing, and assembly agents.',
-    signalNote: 'scrub left to right through all 4 pipeline stages!',
+    category: 'Automated Video Pipeline',
+    tagline:
+      'Give it one topic and a team of agents writes, fact-checks, voices, subtitles, and edits a full YouTube Short.',
     stack: ['Python', 'LangGraph', 'OpenAI', 'ElevenLabs', 'MoviePy'],
     highlights: [
-      'Built a LangGraph Shorts pipeline (OpenAI, ElevenLabs, MoviePy, FFmpeg) converting a single topic into a complete video across scripting, scene/thumbnail generation, voiceover, and SEO.',
-      'Integrated DuckDuckGo fact-checking during script review alongside local Whisper subtitles and automated video assembly, eliminating manual scripting, voicing, and editing steps.',
+      'Chained OpenAI, ElevenLabs, MoviePy, and FFmpeg inside LangGraph to handle scripting, visuals, voiceover, thumbnails, and SEO from a single prompt.',
+      'Added a DuckDuckGo fact-checking pass during script review plus local Whisper subtitles so the final video is accurate and ready to upload.',
     ],
-    metric: 'End-to-End Automated Shorts Pipeline',
-    githubUrl: 'https://github.com/reachforaryan',
+    problem:
+      'Making short-form videos by hand means bouncing between five tools for research, scriptwriting, voiceover, captions, and editing.',
+    approach:
+      'I split the workflow into focused LangGraph agents — writing, web fact-checking with DuckDuckGo, ElevenLabs voiceover, local Whisper captions, and FFmpeg assembly.',
+    outcome:
+      'Turns a single topic into a fact-checked, voiced, subtitled 9:16 Short with zero manual editing.',
+    metric: '1 Topic → Ready-to-Post Short',
+    githubUrl: 'https://github.com/reachforaryan/multiagent-youtube',
   },
 ];
 
@@ -115,24 +133,24 @@ export const EXPERIENCES: ExperienceItem[] = [
   {
     id: 'beans-2026',
     company: 'Beans.AI',
-    role: 'Artificial Intelligence Intern',
+    role: 'AI Intern (Returning)',
     period: 'Jan 2026 — Jun 2026',
     highlights: [
-      'Built a LangChain + ChromaDB RAG pipeline indexing 1,500+ documents across delivery notes, gate manuals, and property FAQs for semantic retrieval.',
-      'Evaluated 3 open-source models on a 200-query test set, achieving 85% retrieval relevance and a 20% reduction in unsupported responses through prompt and retrieval refinement.',
+      'Built a LangChain + ChromaDB search pipeline over 1,500+ delivery notes, gate manuals, and property FAQs so drivers and ops teams get answers fast.',
+      'Benchmarked 3 open-source LLMs on a 200-query eval set I put together, pushing retrieval relevance to 85% and cutting unsupported answers by 20%.',
     ],
-    tags: ['LangChain', 'ChromaDB', 'RAG Evaluation', 'Open-Source LLMs'],
+    tags: ['LangChain', 'ChromaDB', 'LLM Evals', 'Open-Source Models'],
   },
   {
     id: 'beans-2025',
     company: 'Beans.AI',
-    role: 'Artificial Intelligence Intern',
+    role: 'AI Intern',
     period: 'May 2025 — Jul 2025',
     highlights: [
-      'Developed a LangGraph multi-agent framework for geospatial workflows, reducing manual verification overhead by 60%.',
-      'Built a Milvus-based Agentic RAG pipeline achieving 88% response accuracy and implemented an RL-inspired state-machine routing engine for urban delivery workflows.',
+      'Built a LangGraph multi-agent setup for geospatial checks that cut manual verification work by 60%.',
+      'Shipped a Milvus-backed RAG pipeline hitting 88% answer accuracy, alongside a state-machine router for urban delivery workflows.',
     ],
-    tags: ['LangGraph', 'Milvus', 'Agentic RAG', 'State-Machine Routing'],
+    tags: ['LangGraph', 'Milvus', 'Agentic RAG', 'Routing Engines'],
   },
 ];
 
@@ -149,27 +167,33 @@ export const CERTIFICATIONS = [
 
 export const SKILL_GROUPS: SkillGroup[] = [
   {
-    category: 'Generative AI',
+    category: 'AI Agents & RAG',
+    note: 'What I spend most of my time building and evaluating.',
     items: ['LangGraph', 'LangChain', 'Agentic RAG', 'Prompt Engineering', 'Image Generation Pipelines'],
   },
   {
-    category: 'AI / ML & Models',
+    category: 'Models & Voice',
+    note: 'Real-time speech, LLMs, and local open-source evals.',
     items: ['PyTorch', 'OpenAI', 'Gemini', 'Whisper', 'ElevenLabs'],
   },
   {
-    category: 'Backend',
+    category: 'Backend & Real-Time',
+    note: 'Low-latency APIs, WebSockets, phone streams, and bots.',
     items: ['FastAPI', 'Node.js', 'WebSockets', 'REST APIs', 'Twilio', 'Discord.js'],
   },
   {
     category: 'Languages',
+    note: 'Daily drivers for AI backends and interactive frontends.',
     items: ['Python', 'TypeScript', 'JavaScript', 'SQL'],
   },
   {
-    category: 'Databases',
+    category: 'Databases & Vectors',
+    note: 'Semantic search, vector indexing, and relational stores.',
     items: ['ChromaDB', 'Milvus', 'PostgreSQL', 'Redis'],
   },
   {
-    category: 'Cloud & Tools',
+    category: 'Cloud & Shipping',
+    note: 'Containers, media pipelines, and production deploys.',
     items: ['OCI', 'AWS', 'GCP', 'Docker', 'Git', 'Linux', 'GitHub Actions', 'FFmpeg'],
   },
 ];
