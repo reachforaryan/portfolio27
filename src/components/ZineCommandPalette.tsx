@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { NAV_ITEMS, PROFILE, PROJECTS, type SectionId } from '../data/portfolio';
-import { playClick } from '../utils/zineAudio';
 
 export type PaletteViewId = 'home' | SectionId;
 
@@ -15,25 +14,21 @@ interface CommandItem {
 
 interface ZineCommandPaletteProps {
   open: boolean;
-  sfxOn: boolean;
   onClose: () => void;
   onNavigate: (view: PaletteViewId) => void;
   onOpenProject: (idx: number) => void;
   onCopyEmail: () => void;
   onCopyPhone: () => void;
-  onToggleSfx: () => void;
   onBoopEyes: () => void;
 }
 
 export const ZineCommandPalette: React.FC<ZineCommandPaletteProps> = ({
   open,
-  sfxOn,
   onClose,
   onNavigate,
   onOpenProject,
   onCopyEmail,
   onCopyPhone,
-  onToggleSfx,
   onBoopEyes,
 }) => {
   const [query, setQuery] = useState('');
@@ -105,14 +100,6 @@ export const ZineCommandPalette: React.FC<ZineCommandPaletteProps> = ({
         action: onCopyPhone,
       },
       {
-        id: 'act-sfx',
-        group: 'Quick Actions',
-        label: sfxOn ? 'Turn Sound Effects Off' : 'Turn Sound Effects On',
-        hint: sfxOn ? 'SFX: ON' : 'SFX: OFF',
-        keywords: 'sound audio sfx mute unmute synth',
-        action: onToggleSfx,
-      },
-      {
         id: 'act-boop',
         group: 'Quick Actions',
         label: 'Boop the Googly Eyes',
@@ -129,8 +116,6 @@ export const ZineCommandPalette: React.FC<ZineCommandPaletteProps> = ({
     onCopyPhone,
     onNavigate,
     onOpenProject,
-    onToggleSfx,
-    sfxOn,
   ]);
 
   const filtered = useMemo(() => {
@@ -172,7 +157,6 @@ export const ZineCommandPalette: React.FC<ZineCommandPaletteProps> = ({
         );
       } else if (e.key === 'Enter' && filtered[selectedIdx]) {
         e.preventDefault();
-        playClick();
         filtered[selectedIdx].action();
         onClose();
       }
@@ -234,7 +218,6 @@ export const ZineCommandPalette: React.FC<ZineCommandPaletteProps> = ({
                   type="button"
                   onMouseEnter={() => setSelectedIdx(idx)}
                   onClick={() => {
-                    playClick();
                     item.action();
                     onClose();
                   }}

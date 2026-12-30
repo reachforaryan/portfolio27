@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from 'react';
 import type { ProjectItem } from '../data/portfolio';
-import { playBoop, playMorph } from '../utils/zineAudio';
 
 export type AsciiMode = 'idle' | ProjectItem['id'];
 export type EyeMood = 'normal' | 'cool' | 'starry' | 'happy';
@@ -109,14 +108,12 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
   useEffect(() => {
     if (boopTrigger > 0) {
       boopUntilRef.current = performance.now() + 1050;
-      playBoop();
     }
   }, [boopTrigger]);
 
   useEffect(() => {
     const m = morphRef.current;
     if (mode === m.toMode) return;
-    playMorph();
 
     const now = performance.now();
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1022,7 +1019,6 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
   const handleClick = () => {
     if (mode === 'idle') {
       boopUntilRef.current = performance.now() + 950;
-      playBoop();
       onBoop?.();
     } else if (onOpenProject) {
       onOpenProject();

@@ -16,11 +16,6 @@ import { ProjectsSection } from './components/sections/ProjectsSection';
 import { ExperienceSection } from './components/sections/ExperienceSection';
 import { SkillsSection } from './components/sections/SkillsSection';
 import { ContactSection } from './components/sections/ContactSection';
-import {
-  playClick,
-  playSuccess,
-  setSfxEnabled,
-} from './utils/zineAudio';
 
 type ViewId = 'home' | SectionId;
 
@@ -58,13 +53,12 @@ export const App: React.FC = () => {
   const [asciiReady, setAsciiReady] = useState(false);
   const [loaderDone, setLoaderDone] = useState(false);
 
-  // Practical Googly-Eyes Companion, ⌘K Palette & Opt-In SFX
+  // Practical Googly-Eyes Companion & ⌘K Palette
   const [eyeMood, setEyeMood] = useState<EyeMood>('normal');
   const [companionNote, setCompanionNote] = useState<string | null>(null);
   const [boopCount, setBoopCount] = useState(0);
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [sfxOn, setSfxOn] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const stageRef = useRef<HTMLDivElement>(null);
@@ -82,7 +76,6 @@ export const App: React.FC = () => {
   }, []);
 
   const navigateTo = useCallback((view: ViewId) => {
-    playClick();
     setActiveView(view);
     const nextHash = view === 'home' ? '' : `#${view}`;
     if (window.location.hash !== nextHash) {
@@ -90,19 +83,9 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  const handleToggleSfx = useCallback(() => {
-    setSfxOn((prev) => {
-      const next = !prev;
-      setSfxEnabled(next);
-      showToast(next ? 'Sound effects ON ♪' : 'Sound effects OFF');
-      return next;
-    });
-  }, [showToast]);
-
   const handleCopyEmail = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(PROFILE.email);
-      playSuccess();
       setCopiedEmail(true);
       setBoopCount((n) => n + 1);
       setCompanionNote(`Copied ${PROFILE.email} ✓`);
@@ -119,7 +102,6 @@ export const App: React.FC = () => {
   const handleCopyPhone = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(PROFILE.phone);
-      playSuccess();
       showToast(`Copied ${PROFILE.phone}`);
     } catch {
       window.location.href = `tel:${PROFILE.phone}`;
@@ -148,7 +130,6 @@ export const App: React.FC = () => {
 
   const cycleProject = useCallback(
     (delta: number) => {
-      playClick();
       const next = (activeIdx + delta + PROJECTS.length) % PROJECTS.length;
       setActiveIdx(next);
       setHoveredIdx(next);
@@ -160,7 +141,6 @@ export const App: React.FC = () => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        playClick();
         setPaletteOpen((prev) => !prev);
         return;
       }
@@ -238,7 +218,6 @@ export const App: React.FC = () => {
       {/* ⌘K Zine Command Palette */}
       <ZineCommandPalette
         open={paletteOpen}
-        sfxOn={sfxOn}
         onClose={() => setPaletteOpen(false)}
         onNavigate={(view) => navigateTo(view)}
         onOpenProject={(idx) => {
@@ -247,7 +226,6 @@ export const App: React.FC = () => {
         }}
         onCopyEmail={handleCopyEmail}
         onCopyPhone={handleCopyPhone}
-        onToggleSfx={handleToggleSfx}
         onBoopEyes={handleBoopFromOutside}
       />
 
@@ -263,15 +241,15 @@ export const App: React.FC = () => {
       )}
 
       {/* ====================================================================
-          TOP EDITORIAL ZINE HEADER (1-Click In-Place Navigation + ⌘K + SFX)
+          TOP EDITORIAL ZINE HEADER (Centered Navigation)
          ==================================================================== */}
-      <header className="relative z-30 w-full px-4 sm:px-7 py-2.5 flex flex-wrap items-center justify-between gap-3 border-b-[1.5px] border-[#141518] bg-[#f6f3ec] shrink-0 select-none">
+      <header className="relative z-30 w-full px-4 sm:px-7 py-2.5 flex flex-wrap md:grid md:grid-cols-[1fr_auto_1fr] items-center justify-between gap-3 border-b-[1.5px] border-[#141518] bg-[#f6f3ec] shrink-0 select-none">
         <button
           type="button"
           onClick={() => navigateTo('home')}
           onMouseEnter={() => setCursorLabel('HOME')}
           onMouseLeave={() => setCursorLabel(null)}
-          className="flex items-center gap-1.5 cursor-pointer group"
+          className="flex items-center gap-1.5 cursor-pointer group md:justify-self-start"
         >
           <span className="font-poster text-xl tracking-[0.02em] text-[#141518] group-hover:text-[#f04491] transition-colors">
             ARYAN SINGH
@@ -281,7 +259,7 @@ export const App: React.FC = () => {
 
         <nav
           aria-label="Primary navigation"
-          className="flex items-center gap-1 sm:gap-2 overflow-x-auto py-0.5"
+          className="flex items-center justify-center gap-1 sm:gap-2 overflow-x-auto py-0.5 md:justify-self-center"
         >
           <button
             type="button"
@@ -325,32 +303,7 @@ export const App: React.FC = () => {
           })}
         </nav>
 
-        <div className="hidden md:flex items-center gap-2.5 text-xs font-semibold text-[#141518]">
-          <button
-            type="button"
-            onClick={handleToggleSfx}
-            title="Toggle synthesized zine sound effects"
-            className={`px-2.5 py-1 font-mono-spec text-[10.5px] font-bold uppercase tracking-wider border-[1.5px] border-[#141518] transition-colors cursor-pointer ${
-              sfxOn
-                ? 'bg-[#eae77b] text-[#141518] shadow-[2px_2px_0px_#141518]'
-                : 'bg-white text-[#141518]/75 hover:bg-[#f9b4d0]/40'
-            }`}
-          >
-            {sfxOn ? '♪ SFX ON' : '♪ SFX'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              playClick();
-              setPaletteOpen(true);
-            }}
-            title="Open quick command menu (⌘K)"
-            className="btn-chrome px-2.5 py-1 font-mono-spec text-[10.5px] font-bold uppercase tracking-wider cursor-pointer"
-          >
-            ⌘K
-          </button>
-
+        <div className="hidden md:flex items-center justify-self-end gap-4 text-xs font-semibold text-[#141518]">
           <a
             href={PROFILE.githubUrl}
             target="_blank"
@@ -363,7 +316,7 @@ export const App: React.FC = () => {
               setEyeMood('normal');
               setCompanionNote(null);
             }}
-            className="hover:text-[#f04491] transition-colors pl-1"
+            className="hover:text-[#f04491] transition-colors"
           >
             GitHub
           </a>
@@ -557,7 +510,6 @@ export const App: React.FC = () => {
                       href={PROFILE.resumeUrl}
                       target="_blank"
                       rel="noreferrer"
-                      onClick={() => playClick()}
                       onMouseEnter={() => {
                         setEyeMood('cool');
                         setCompanionNote("1-page Resume PDF · VIT '26 + 2× Beans.AI.");
@@ -574,7 +526,6 @@ export const App: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        playClick();
                         setPaletteOpen(true);
                       }}
                       onMouseEnter={() => {
