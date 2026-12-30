@@ -6,6 +6,7 @@ export type AsciiMode = 'idle' | ProjectItem['id'];
 interface ProceduralAsciiStageProps {
   mode: AsciiMode;
   onResetIdle?: () => void;
+  onReady?: () => void;
 }
 
 const ASCII_RAMP = ' .,:;i1tfLCG08@#';
@@ -42,8 +43,12 @@ const easeInOutCubic = (t: number) =>
 export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
   mode,
   onResetIdle,
+  onReady,
 }) => {
   const displayCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const onReadyRef = useRef(onReady);
+  const hasSignaledReadyRef = useRef(false);
+  onReadyRef.current = onReady;
   const morphRef = useRef<{
     fromMode: AsciiMode;
     toMode: AsciiMode;
@@ -894,6 +899,11 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
             outCtx.fillText(ch, (x + 0.5) * cellW + jitterX, (y + 0.5) * cellH);
           }
         }
+      }
+
+      if (!hasSignaledReadyRef.current) {
+        hasSignaledReadyRef.current = true;
+        onReadyRef.current?.();
       }
 
       rafId = requestAnimationFrame(renderAscii);

@@ -4,6 +4,7 @@ import { NAV_ITEMS, PROFILE, PROJECTS, type SectionId } from './data/portfolio';
 import { MarkerArrowCurved, MarkerStarDoodle } from './components/MarkerDoodles';
 import { ProjectStageHero } from './components/ProjectStageHero';
 import { ProceduralAsciiStage, type AsciiMode } from './components/ProceduralAsciiStage';
+import { ZineLoader } from './components/ZineLoader';
 import { SignalCursor } from './components/SignalCursor';
 import { DecryptedText, TextPressure, TiltedCard } from './components/ReactBitsKit';
 import { AboutSection } from './components/sections/AboutSection';
@@ -19,6 +20,8 @@ export const App: React.FC = () => {
   const [activeIdx, setActiveIdx] = useState(0);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [cursorLabel, setCursorLabel] = useState<string | null>(null);
+  const [asciiReady, setAsciiReady] = useState(false);
+  const [loaderDone, setLoaderDone] = useState(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const viewWrapRef = useRef<HTMLDivElement>(null);
@@ -67,6 +70,14 @@ export const App: React.FC = () => {
     >
       {/* Subtle zine print grain */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-50 print-grain" />
+
+      {/* Dynamic Y2K Zine Boot Loader (driven by real font, document & ASCII readiness) */}
+      {!loaderDone && (
+        <ZineLoader
+          stageReady={asciiReady}
+          onComplete={() => setLoaderDone(true)}
+        />
+      )}
 
       {/* Custom GSAP Magnetic Cursor */}
       <SignalCursor label={cursorLabel} />
@@ -250,6 +261,7 @@ export const App: React.FC = () => {
                   <ProceduralAsciiStage
                     mode={asciiMode}
                     onResetIdle={() => setHoveredIdx(null)}
+                    onReady={() => setAsciiReady(true)}
                   />
                 </div>
 
