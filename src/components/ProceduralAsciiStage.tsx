@@ -12,8 +12,20 @@ const ASCII_RAMP = ' .,:;i1tfLCG08@#';
 const MORPH_GLYPHS = '*+~=:;/%#@';
 const MORPH_DURATION_MS = 560;
 
+const BLINK_CLOSE_MS = 115;
+const BLINK_HOLD_MS = 65;
+const BLINK_OPEN_MS = 180;
+const BLINK_MIN_INTERVAL_MS = 2600;
+const BLINK_MAX_INTERVAL_MS = 5200;
+const DOUBLE_BLINK_GAP_MS = 175;
+const DOUBLE_BLINK_CHANCE = 0.18;
+
 const clamp = (v: number, min: number, max: number) =>
   v < min ? min : v > max ? max : v;
+
+const easeInQuad = (t: number) => t * t;
+
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 
 const easeInOutCubic = (t: number) =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -60,6 +72,17 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
     lastY: 0,
   });
   const boopUntilRef = useRef(0);
+  const blinkRef = useRef<{
+    phase: 'open' | 'closing' | 'hold' | 'opening';
+    phaseStart: number;
+    nextBlinkAt: number;
+    doubleBlinkPending: boolean;
+  }>({
+    phase: 'open',
+    phaseStart: 0,
+    nextBlinkAt: 0,
+    doubleBlinkPending: false,
+  });
 
   useEffect(() => {
     const m = morphRef.current;
@@ -143,6 +166,7 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
 
     let rafId = 0;
     let time = 0;
+    let lastFrameNow = performance.now();
 
     const resize = () => {
       const rect = outCanvas.getBoundingClientRect();
@@ -155,23 +179,84 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
     const obs = new ResizeObserver(resize);
     obs.observe(outCanvas);
 
-    const updatePointerPhysics = () => {
+    const updatePointerPhysics = (dt: number) => {
       const p = pointerRef.current;
+      const frameScale = dt * 60;
+      const kLeft = 1 - Math.pow(1 - 0.14, frameScale);
+      const kRight = 1 - Math.pow(1 - 0.085, frameScale);
       // Slightly different spring speeds for playful googly-eye lag
-      p.lx += (p.nx - p.lx) * 0.14;
-      p.ly += (p.ny - p.ly) * 0.14;
-      p.rx += (p.nx - p.rx) * 0.085;
-      p.ry += (p.ny - p.ry) * 0.085;
-      p.speed *= 0.92;
+      p.lx += (p.nx - p.lx) * kLeft;
+      p.ly += (p.ny - p.ly) * kLeft;
+      p.rx += (p.nx - p.rx) * kRight;
+      p.ry += (p.ny - p.ry) * kRight;
+      p.speed *= Math.pow(0.92, frameScale);
+    };
+
+    const getBlinkAmount = (now: number, isBooped: boolean): number => {
+      const b = blinkRef.current;
+      if (b.nextBlinkAt === 0) {
+        b.nextBlinkAt = now + 1800 + Math.random() * 1400;
+      }
+
+      if (isBooped) {
+        b.phase = 'open';
+        b.doubleBlinkPending = false;
+        b.nextBlinkAt = Math.max(b.nextBlinkAt, now + 1200);
+        return 0;
+      }
+
+      if (b.phase === 'open') {
+        if (now >= b.nextBlinkAt) {
+          b.phase = 'closing';
+          b.phaseStart = now;
+        }
+        return 0;
+      }
+
+      if (b.phase === 'closing') {
+        const u = clamp((now - b.phaseStart) / BLINK_CLOSE_MS, 0, 1);
+        if (u >= 1) {
+          b.phase = 'hold';
+          b.phaseStart = now;
+          return 1;
+        }
+        return easeInQuad(u);
+      }
+
+      if (b.phase === 'hold') {
+        if (now - b.phaseStart >= BLINK_HOLD_MS) {
+          b.phase = 'opening';
+          b.phaseStart = now;
+        }
+        return 1;
+      }
+
+      const u = clamp((now - b.phaseStart) / BLINK_OPEN_MS, 0, 1);
+      if (u >= 1) {
+        b.phase = 'open';
+        if (b.doubleBlinkPending) {
+          b.doubleBlinkPending = false;
+          b.nextBlinkAt = now + DOUBLE_BLINK_GAP_MS;
+        } else {
+          b.doubleBlinkPending = Math.random() < DOUBLE_BLINK_CHANCE;
+          b.nextBlinkAt =
+            now +
+            BLINK_MIN_INTERVAL_MS +
+            Math.random() * (BLINK_MAX_INTERVAL_MS - BLINK_MIN_INTERVAL_MS);
+        }
+        return 0;
+      }
+      return 1 - easeOutCubic(u);
     };
 
     const drawCartoonFrame = (
       ctx: CanvasRenderingContext2D,
       curMode: AsciiMode,
       t: number,
+      blinkAmount: number,
+      isBooped: boolean,
     ) => {
       const p = pointerRef.current;
-      const isBooped = performance.now() < boopUntilRef.current;
 
       ctx.fillStyle = '#0c0d11';
       ctx.fillRect(0, 0, COLS, ROWS);
@@ -183,14 +268,10 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
       // IDLE: HUGE EXPRESSIVE GOOGLY EYES ONLY (All Emotion via Eyes!)
       // =====================================================================
       if (curMode === 'idle') {
-        const blinkCycle = t % 4.6;
-        const isBlinking =
-          (blinkCycle > 4.42 && blinkCycle < 4.54) ||
-          (blinkCycle > 2.15 && blinkCycle < 2.23);
-
         // Subtle emotion: widen when cursor whips fast, gentle bounce when idle
         const surprise = Math.min(1, p.speed * 1.4);
         const bob = Math.sin(t * 2.1) * 0.8;
+        const openness = 1 - blinkAmount;
 
         const eyes = [
           { x: cx - 14, y: cy + bob, px: p.lx, py: p.ly, rScale: 1.04 },
@@ -219,66 +300,92 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
             return;
           }
 
-          if (isBlinking) {
-            // Crisp closed eyelids
+          const lidCenterY = eye.y + blinkAmount * 2.2;
+
+          if (openness > 0.12) {
+            const apertureRy = Math.max(0.8, ry * openness);
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.ellipse(eye.x, lidCenterY, rx + 0.5, apertureRy, 0, 0, Math.PI * 2);
+            ctx.clip();
+
+            // Sclera (bright white shaded eyeball)
+            const scleraGrad = ctx.createRadialGradient(
+              eye.x - 3,
+              eye.y - 4,
+              1.5,
+              eye.x,
+              eye.y,
+              rx,
+            );
+            scleraGrad.addColorStop(0, '#ffffff');
+            scleraGrad.addColorStop(0.75, '#eaf1f9');
+            scleraGrad.addColorStop(1, '#a6d3f5');
+            ctx.fillStyle = scleraGrad;
+            ctx.beginPath();
+            ctx.ellipse(eye.x, eye.y, rx, ry, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Googly iris + dark pupil tracking cursor with slight independent wobble
+            const wobbleX = Math.sin(t * 6 + idx * 2.1) * surprise * 1.2;
+            const wobbleY = Math.cos(t * 5.5 + idx * 1.7) * surprise * 1.2;
+            const pupilX = eye.x + eye.px * 4.4 + wobbleX;
+            const pupilY = eye.y + eye.py * 4.2 + wobbleY;
+
+            // Subtle pink iris rim on fast motion, deep ink pupil
+            ctx.fillStyle = surprise > 0.35 ? '#f04491' : '#1b2230';
+            ctx.beginPath();
+            ctx.arc(pupilX, pupilY, 5.1 - surprise * 0.6, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#090a0d';
+            ctx.beginPath();
+            ctx.arc(pupilX, pupilY, 3.6 - surprise * 0.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Big cartoon white catchlights
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(pupilX - 1.7, pupilY - 1.9, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(pupilX + 1.5, pupilY + 1.4, 0.9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Smooth descending upper eyelid contour during close/open
+            if (blinkAmount > 0.06) {
+              const topY = lidCenterY - apertureRy;
+              ctx.strokeStyle = '#eaf1f9';
+              ctx.lineWidth = 2.0 + blinkAmount * 0.7;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(eye.x - rx + 1, lidCenterY);
+              ctx.quadraticCurveTo(
+                eye.x,
+                topY - (1 - blinkAmount) * 1.5 + blinkAmount * 2.5,
+                eye.x + rx - 1,
+                lidCenterY,
+              );
+              ctx.stroke();
+            }
+          } else {
+            // Crisp closed eyelids at peak of blink
             ctx.strokeStyle = '#eaf1f9';
             ctx.lineWidth = 2.6;
             ctx.lineCap = 'round';
             ctx.beginPath();
-            ctx.moveTo(eye.x - rx + 1, eye.y);
-            ctx.quadraticCurveTo(eye.x, eye.y + 3.5, eye.x + rx - 1, eye.y);
+            ctx.moveTo(eye.x - rx + 1, lidCenterY);
+            ctx.quadraticCurveTo(eye.x, lidCenterY + 3.2, eye.x + rx - 1, lidCenterY);
             ctx.stroke();
-            return;
           }
 
-          // Sclera (bright white shaded eyeball)
-          const scleraGrad = ctx.createRadialGradient(
-            eye.x - 3,
-            eye.y - 4,
-            1.5,
-            eye.x,
-            eye.y,
-            rx,
-          );
-          scleraGrad.addColorStop(0, '#ffffff');
-          scleraGrad.addColorStop(0.75, '#eaf1f9');
-          scleraGrad.addColorStop(1, '#a6d3f5');
-          ctx.fillStyle = scleraGrad;
-          ctx.beginPath();
-          ctx.ellipse(eye.x, eye.y, rx, ry, 0, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Googly iris + dark pupil tracking cursor with slight independent wobble
-          const wobbleX = Math.sin(t * 6 + idx * 2.1) * surprise * 1.2;
-          const wobbleY = Math.cos(t * 5.5 + idx * 1.7) * surprise * 1.2;
-          const pupilX = eye.x + eye.px * 4.4 + wobbleX;
-          const pupilY = eye.y + eye.py * 4.2 + wobbleY;
-
-          // Subtle pink iris rim on fast motion, deep ink pupil
-          ctx.fillStyle = surprise > 0.35 ? '#f04491' : '#1b2230';
-          ctx.beginPath();
-          ctx.arc(pupilX, pupilY, 5.1 - surprise * 0.6, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.fillStyle = '#090a0d';
-          ctx.beginPath();
-          ctx.arc(pupilX, pupilY, 3.6 - surprise * 0.5, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Big cartoon white catchlights
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(pupilX - 1.7, pupilY - 1.9, 1.8, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.beginPath();
-          ctx.arc(pupilX + 1.5, pupilY + 1.4, 0.9, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Expressive floating eyebrows (tilt curiously with cursor Y)
+          // Expressive floating eyebrows (tilt curiously with cursor Y, gently dip on blink)
           ctx.strokeStyle = '#eae77b';
           ctx.lineWidth = 2;
           ctx.lineCap = 'round';
-          const browLift = -ry - 2.6 - surprise * 1.8 + eye.py * 1.2;
+          const browLift = -ry - 2.6 - surprise * 1.8 + eye.py * 1.2 + blinkAmount * 2.0;
           const tilt = (idx === 0 ? -1 : 1) * (eye.px * 1.4);
           ctx.beginPath();
           ctx.moveTo(eye.x - 6, eye.y + browLift - tilt);
@@ -429,11 +536,16 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
     };
 
     const renderAscii = () => {
-      time += 0.032;
-      updatePointerPhysics();
+      const now = performance.now();
+      const dt = Math.min((now - lastFrameNow) / 1000, 0.05);
+      lastFrameNow = now;
+      time += dt * 1.9;
+      updatePointerPhysics(dt);
+
+      const isBooped = now < boopUntilRef.current;
+      const blinkAmount = getBlinkAmount(now, isBooped);
 
       const m = morphRef.current;
-      const now = performance.now();
       let isMorphing = false;
       let rawP = 1;
 
@@ -447,7 +559,7 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
         }
       }
 
-      drawCartoonFrame(toCtx, m.toMode, time);
+      drawCartoonFrame(toCtx, m.toMode, time, blinkAmount, isBooped);
       const toImg = toCtx.getImageData(0, 0, COLS, ROWS).data;
 
       let fromImg: Uint8ClampedArray | null = null;
@@ -455,7 +567,7 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
         if (m.frozenFrom) {
           fromImg = m.frozenFrom;
         } else {
-          drawCartoonFrame(fromCtx, m.fromMode, time);
+          drawCartoonFrame(fromCtx, m.fromMode, time, blinkAmount, isBooped);
           fromImg = fromCtx.getImageData(0, 0, COLS, ROWS).data;
         }
       }
