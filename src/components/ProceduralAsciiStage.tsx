@@ -10,7 +10,10 @@ interface ProceduralAsciiStageProps {
 
 const ASCII_RAMP = ' .,:;i1tfLCG08@#';
 const MORPH_GLYPHS = '*+~=:;/%#@';
-const MORPH_DURATION_MS = 560;
+const MORPH_DURATION_MS = 1020;
+const REDUCED_MORPH_DURATION_MS = 260;
+const MORPH_COLLAPSE_END = 0.37;
+const MORPH_HOLD_END = 0.55;
 
 const BLINK_CLOSE_MS = 115;
 const BLINK_HOLD_MS = 65;
@@ -90,20 +93,25 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
 
     const now = performance.now();
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const duration = reducedMotion ? 220 : MORPH_DURATION_MS;
+    const duration = reducedMotion ? REDUCED_MORPH_DURATION_MS : MORPH_DURATION_MS;
     const rawP = m.active ? clamp((now - m.startTime) / m.duration, 0, 1) : 1;
 
     if (m.active && rawP < 0.98) {
-      if (mode === m.fromMode && !m.frozenFrom) {
-        // Seamlessly reverse the warp when returning to the previous mode mid-transition
-        const prevFrom = m.fromMode;
-        m.fromMode = m.toMode;
-        m.toMode = prevFrom;
-        m.swirlDir = m.swirlDir === 1 ? -1 : 1;
-        m.duration = duration;
-        m.startTime = now - (1 - rawP) * duration;
-      } else {
-        // Interrupted by a 3rd mode mid-transition: freeze current visual state as source
+      if (!reducedMotion && rawP <= MORPH_HOLD_END) {
+        // Still collapsing into or resting inside the orb: just retarget what it opens into!
+        m.toMode = mode;
+        m.active = true;
+        return;
+      }
+
+      if (!reducedMotion && rawP > MORPH_HOLD_END) {
+        // Already blooming open: freeze current frame and smoothly pull back into the orb
+        const bloomU = clamp(
+          (rawP - MORPH_HOLD_END) / (1 - MORPH_HOLD_END),
+          0,
+          1,
+        );
+        const startRawP = (1 - bloomU) * MORPH_COLLAPSE_END;
         m.frozenFrom = lastBlendedRef.current
           ? new Uint8ClampedArray(lastBlendedRef.current)
           : null;
@@ -111,8 +119,20 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
         m.toMode = mode;
         m.swirlDir = m.swirlDir === 1 ? -1 : 1;
         m.duration = duration;
-        m.startTime = now;
+        m.startTime = now - startRawP * duration;
+        m.active = true;
+        return;
       }
+
+      // Reduced-motion mid-transition interruption
+      m.frozenFrom = lastBlendedRef.current
+        ? new Uint8ClampedArray(lastBlendedRef.current)
+        : null;
+      m.fromMode = m.toMode;
+      m.toMode = mode;
+      m.swirlDir = m.swirlDir === 1 ? -1 : 1;
+      m.duration = duration;
+      m.startTime = now;
       m.active = true;
     } else {
       m.frozenFrom = null;
@@ -160,6 +180,12 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
     fromCanvas.height = ROWS;
     const fromCtx = fromCanvas.getContext('2d', { willReadFrequently: true });
     if (!fromCtx) return;
+
+    const orbCanvas = document.createElement('canvas');
+    orbCanvas.width = COLS;
+    orbCanvas.height = ROWS;
+    const orbCtx = orbCanvas.getContext('2d', { willReadFrequently: true });
+    if (!orbCtx) return;
 
     const blendedBuf = new Uint8ClampedArray(COLS * ROWS * 4);
     lastBlendedRef.current = blendedBuf;
@@ -535,6 +561,76 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
       }
     };
 
+    /**
+     * Draws the intermediate shaded ASCII orb/ball used as the shared idle seed
+     * when transitioning between the googly eyes and project animations.
+     */
+    const drawOrbFrame = (
+      ctx: CanvasRenderingContext2D,
+      t: number,
+      aspect: number,
+      orbScale: number,
+      pulsePhase: number,
+      swirlDir: 1 | -1,
+    ) => {
+      ctx.fillStyle = '#0c0d11';
+      ctx.fillRect(0, 0, COLS, ROWS);
+
+      const cx = COLS * 0.5;
+      const cy = ROWS * 0.5;
+      const baseR = 7.4 * orbScale;
+      const squash = Math.sin(pulsePhase * Math.PI * 2) * 0.05;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(aspect, 1);
+
+      // Subtle orbiting specular highlight for 3D spherical ASCII shading
+      const specAngle = t * 2.4 * swirlDir;
+      const specX = Math.cos(specAngle) * baseR * 0.24 - baseR * 0.18;
+      const specY = Math.sin(specAngle) * baseR * 0.2 - baseR * 0.22;
+
+      const orbGrad = ctx.createRadialGradient(
+        specX,
+        specY,
+        baseR * 0.12,
+        0,
+        0,
+        baseR * 1.05,
+      );
+      orbGrad.addColorStop(0, '#ffffff');
+      orbGrad.addColorStop(0.36, '#eaf1f9');
+      orbGrad.addColorStop(0.66, '#a6d3f5');
+      orbGrad.addColorStop(0.86, '#f9b4d0');
+      orbGrad.addColorStop(1, '#f04491');
+
+      ctx.fillStyle = orbGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, baseR * (1 + squash), baseR * (1 - squash), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle Y2K orbital sparks around the transition ball
+      const orbitR = baseR + 2.3;
+      const orbitA = t * 3.4 * swirlDir;
+      ctx.fillStyle = '#eae77b';
+      ctx.beginPath();
+      ctx.arc(Math.cos(orbitA) * orbitR, Math.sin(orbitA) * orbitR, 1.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#f04491';
+      ctx.beginPath();
+      ctx.arc(
+        Math.cos(orbitA + Math.PI) * orbitR,
+        Math.sin(orbitA + Math.PI) * orbitR,
+        1.15,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+
+      ctx.restore();
+    };
+
     const renderAscii = () => {
       const now = performance.now();
       const dt = Math.min((now - lastFrameNow) / 1000, 0.05);
@@ -612,7 +708,7 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
           }
         }
       } else {
-        const reducedMotion = m.duration <= 240;
+        const reducedMotion = m.duration <= REDUCED_MORPH_DURATION_MS + 20;
         const cx = COLS * 0.5;
         const cy = ROWS * 0.5;
         const aspect = cellW > 0 ? cellH / cellW : 1.8;
@@ -620,50 +716,82 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
         const swirlDir = m.swirlDir;
         const timeStep = Math.floor(time * 24);
 
+        // Compute orb scale & phase for the 3-stage transition (collapse -> orb hold -> bloom)
+        let phase: 'collapse' | 'hold' | 'bloom' = 'collapse';
+        let phaseU = 0;
+        let orbScale = 1;
+        let pulsePhase = 0;
+
+        if (!reducedMotion) {
+          if (rawP < MORPH_COLLAPSE_END) {
+            phase = 'collapse';
+            phaseU = clamp(rawP / MORPH_COLLAPSE_END, 0, 1);
+            orbScale = 0.55 + 0.45 * easeOutCubic(phaseU);
+            pulsePhase = 0;
+          } else if (rawP < MORPH_HOLD_END) {
+            phase = 'hold';
+            phaseU = clamp(
+              (rawP - MORPH_COLLAPSE_END) / (MORPH_HOLD_END - MORPH_COLLAPSE_END),
+              0,
+              1,
+            );
+            orbScale = 1.0 + Math.sin(phaseU * Math.PI) * 0.08;
+            pulsePhase = phaseU;
+          } else {
+            phase = 'bloom';
+            phaseU = clamp(
+              (rawP - MORPH_HOLD_END) / (1 - MORPH_HOLD_END),
+              0,
+              1,
+            );
+            orbScale = 1.0 + easeOutCubic(phaseU) * 0.65;
+            pulsePhase = 1;
+          }
+          drawOrbFrame(orbCtx, time, aspect, orbScale, pulsePhase, swirlDir);
+        }
+
+        const orbImg = !reducedMotion
+          ? orbCtx.getImageData(0, 0, COLS, ROWS).data
+          : null;
+
         for (let y = 0; y < ROWS; y++) {
           const dy = (y - cy) * aspect;
           for (let x = 0; x < COLS; x++) {
             const dx = x - cx;
             const dist = Math.hypot(dx, dy);
             const normDist = dist / maxDist;
+            const bi = (y * COLS + x) * 4;
 
-            // Ripple wavefront expanding outward from center with subtle organic contour
-            const waveOffset =
-              normDist * 0.3 + (0.5 + 0.5 * Math.sin(x * 0.22 - y * 0.35)) * 0.12;
-            const cellP = clamp(rawP * 1.44 - waveOffset, 0, 1);
-            const s = easeInOutCubic(cellP);
-            const crest = Math.sin(s * Math.PI);
+            let r = 12;
+            let g = 13;
+            let b = 17;
+            let crest = 0;
 
-            let rFrom = 12;
-            let gFrom = 13;
-            let bFrom = 17;
-            let rTo = 12;
-            let gTo = 13;
-            let bTo = 17;
+            if (reducedMotion || !orbImg) {
+              const s = easeInOutCubic(rawP);
+              const invS = 1 - s;
+              r = Math.round(fromImg[bi] * invS + toImg[bi] * s);
+              g = Math.round(fromImg[bi + 1] * invS + toImg[bi + 1] * s);
+              b = Math.round(fromImg[bi + 2] * invS + toImg[bi + 2] * s);
+            } else if (phase === 'collapse') {
+              // Phase 1: Outgoing scene pulls radially inward into the shaded orb
+              const waveOffset = (1 - normDist) * 0.24;
+              const cellU = clamp(phaseU * 1.24 - waveOffset, 0, 1);
+              const s = easeInOutCubic(cellU);
+              crest = Math.sin(s * Math.PI);
 
-            if (reducedMotion) {
-              const i = (y * COLS + x) * 4;
-              rFrom = fromImg[i];
-              gFrom = fromImg[i + 1];
-              bFrom = fromImg[i + 2];
-              rTo = toImg[i];
-              gTo = toImg[i + 1];
-              bTo = toImg[i + 2];
-            } else {
-              const radialFactor = 1 - normDist * 0.35;
-              const scanWave = Math.sin(y * 0.55 + s * 7.2) * crest;
-
-              // Outgoing scene twists & pinches away
-              const twistOut = swirlDir * s * 0.85 * radialFactor;
+              const twistOut = swirlDir * s * 0.65 * (1 - normDist * 0.3);
               const cosOut = Math.cos(twistOut);
               const sinOut = Math.sin(twistOut);
-              const scaleOut = 1 - s * 0.22;
-              const fx = Math.round(
-                cx + (dx * cosOut - dy * sinOut) * scaleOut + scanWave * 2.2,
-              );
+              const sampleScale = 1 + s * 0.95;
+              const fx = Math.round(cx + (dx * cosOut - dy * sinOut) * sampleScale);
               const fy = Math.round(
-                cy + ((dx * sinOut + dy * cosOut) * scaleOut) / aspect,
+                cy + ((dx * sinOut + dy * cosOut) * sampleScale) / aspect,
               );
+
+              let rFrom = 12;
+              let gFrom = 13;
+              let bFrom = 17;
               if (fx >= 0 && fx < COLS && fy >= 0 && fy < ROWS) {
                 const fi = (fy * COLS + fx) * 4;
                 rFrom = fromImg[fi];
@@ -671,32 +799,64 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
                 bFrom = fromImg[fi + 2];
               }
 
-              // Incoming scene untwists & settles cleanly into place
               const invS = 1 - s;
-              const twistIn = -swirlDir * invS * 0.85 * radialFactor;
+              r = Math.round(rFrom * invS + orbImg[bi] * s);
+              g = Math.round(gFrom * invS + orbImg[bi + 1] * s);
+              b = Math.round(bFrom * invS + orbImg[bi + 2] * s);
+            } else if (phase === 'hold') {
+              // Phase 2: Breathing orb hold beat at center
+              r = orbImg[bi];
+              g = orbImg[bi + 1];
+              b = orbImg[bi + 2];
+              if (normDist > 0.16 && normDist < 0.38) {
+                crest = Math.sin(phaseU * Math.PI) * 0.34;
+              }
+            } else {
+              // Phase 3: Orb expands & opens radially into the target animation
+              const waveOffset = normDist * 0.28;
+              const cellU = clamp(phaseU * 1.28 - waveOffset, 0, 1);
+              const s = easeInOutCubic(cellU);
+              crest = Math.sin(s * Math.PI);
+
+              // Orb parts outward as it fades
+              const orbSampleScale = 1 / (1 + s * 0.55);
+              const ox = Math.round(cx + dx * orbSampleScale);
+              const oy = Math.round(cy + (dy * orbSampleScale) / aspect);
+              let rOrb = 12;
+              let gOrb = 13;
+              let bOrb = 17;
+              if (ox >= 0 && ox < COLS && oy >= 0 && oy < ROWS) {
+                const oi = (oy * COLS + ox) * 4;
+                rOrb = orbImg[oi];
+                gOrb = orbImg[oi + 1];
+                bOrb = orbImg[oi + 2];
+              }
+
+              // Incoming scene blooms from inside the orb to full crisp size
+              const invS = 1 - s;
+              const twistIn = -swirlDir * invS * 0.55 * (1 - normDist * 0.3);
               const cosIn = Math.cos(twistIn);
               const sinIn = Math.sin(twistIn);
-              const scaleIn = 1 + invS * 0.24;
-              const tx = Math.round(
-                cx + (dx * cosIn - dy * sinIn) * scaleIn - scanWave * 1.8,
-              );
+              const inSampleScale = 1 + invS * 0.75;
+              const tx = Math.round(cx + (dx * cosIn - dy * sinIn) * inSampleScale);
               const ty = Math.round(
-                cy + ((dx * sinIn + dy * cosIn) * scaleIn) / aspect,
+                cy + ((dx * sinIn + dy * cosIn) * inSampleScale) / aspect,
               );
+              let rTo = 12;
+              let gTo = 13;
+              let bTo = 17;
               if (tx >= 0 && tx < COLS && ty >= 0 && ty < ROWS) {
                 const ti = (ty * COLS + tx) * 4;
                 rTo = toImg[ti];
                 gTo = toImg[ti + 1];
                 bTo = toImg[ti + 2];
               }
+
+              r = Math.round(rOrb * invS + rTo * s);
+              g = Math.round(gOrb * invS + gTo * s);
+              b = Math.round(bOrb * invS + bTo * s);
             }
 
-            const invS = 1 - s;
-            let r = Math.round(rFrom * invS + rTo * s);
-            let g = Math.round(gFrom * invS + gTo * s);
-            let b = Math.round(bFrom * invS + bTo * s);
-
-            const bi = (y * COLS + x) * 4;
             blendedBuf[bi] = r;
             blendedBuf[bi + 1] = g;
             blendedBuf[bi + 2] = b;
@@ -707,11 +867,11 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
 
             let ch: string;
             let jitterX = 0;
-            if (!reducedMotion && crest > 0.35) {
+            if (!reducedMotion && crest > 0.38) {
               const glyphIdx = Math.abs((x * 7 + y * 13 + timeStep) % MORPH_GLYPHS.length);
               ch = MORPH_GLYPHS[glyphIdx];
               // Subtle zine accent flash at the morph crest (#f04491 / #eae77b)
-              const tint = (crest - 0.35) * 0.42;
+              const tint = (crest - 0.38) * 0.36;
               const useYellow = (x + y) % 2 === 0;
               const tr = useYellow ? 234 : 240;
               const tg = useYellow ? 231 : 68;
@@ -719,7 +879,7 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
               r = Math.round(r + (tr - r) * tint);
               g = Math.round(g + (tg - g) * tint);
               b = Math.round(b + (tb - b) * tint);
-              jitterX = Math.sin(y * 0.9 + time * 18) * crest * 1.6;
+              jitterX = Math.sin(y * 0.8 + time * 14) * crest * 1.1;
             } else {
               const charIdx = Math.min(
                 ASCII_RAMP.length - 1,
