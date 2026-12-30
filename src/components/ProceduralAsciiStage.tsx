@@ -1,11 +1,17 @@
 import React, { useEffect, useRef } from 'react';
 import type { ProjectItem } from '../data/portfolio';
+import { playBoop, playMorph } from '../utils/zineAudio';
 
 export type AsciiMode = 'idle' | ProjectItem['id'];
+export type EyeMood = 'normal' | 'cool' | 'starry' | 'happy';
 
 interface ProceduralAsciiStageProps {
   mode: AsciiMode;
+  mood?: EyeMood;
+  boopTrigger?: number;
   onResetIdle?: () => void;
+  onOpenProject?: () => void;
+  onBoop?: () => void;
   onReady?: () => void;
 }
 
@@ -42,13 +48,21 @@ const easeInOutCubic = (t: number) =>
  */
 export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
   mode,
+  mood = 'normal',
+  boopTrigger = 0,
   onResetIdle,
+  onOpenProject,
+  onBoop,
   onReady,
 }) => {
   const displayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const onReadyRef = useRef(onReady);
   const hasSignaledReadyRef = useRef(false);
   onReadyRef.current = onReady;
+  const moodRef = useRef<EyeMood>(mood);
+  moodRef.current = mood;
+  const dizzyUntilRef = useRef(0);
+  const whipEnergyRef = useRef(0);
   const morphRef = useRef<{
     fromMode: AsciiMode;
     toMode: AsciiMode;
@@ -93,8 +107,16 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
   });
 
   useEffect(() => {
+    if (boopTrigger > 0) {
+      boopUntilRef.current = performance.now() + 1050;
+      playBoop();
+    }
+  }, [boopTrigger]);
+
+  useEffect(() => {
     const m = morphRef.current;
     if (mode === m.toMode) return;
+    playMorph();
 
     const now = performance.now();
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -157,6 +179,13 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
       const ny = (e.clientY / window.innerHeight - 0.5) * 2;
       const vel = Math.hypot(nx - p.lastX, ny - p.lastY);
       p.speed = Math.min(1, p.speed + vel * 2.2);
+      if (vel > 0.14) {
+        whipEnergyRef.current = Math.min(2.6, whipEnergyRef.current + vel * 1.4);
+        if (whipEnergyRef.current > 2.25) {
+          dizzyUntilRef.current = performance.now() + 1650;
+          whipEnergyRef.current = 0;
+        }
+      }
       p.lastX = nx;
       p.lastY = ny;
       p.nx = nx;
@@ -221,6 +250,7 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
       p.rx += (p.nx - p.rx) * kRight;
       p.ry += (p.ny - p.ry) * kRight;
       p.speed *= Math.pow(0.92, frameScale);
+      whipEnergyRef.current *= Math.pow(0.95, frameScale);
     };
 
     const getBlinkAmount = (now: number, isBooped: boolean): number => {
@@ -300,6 +330,9 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
       // =====================================================================
       if (curMode === 'idle') {
         // Subtle emotion: widen when cursor whips fast, gentle bounce when idle
+        const curMood = moodRef.current;
+        const isDizzy = !isBooped && curMood === 'normal' && performance.now() < dizzyUntilRef.current;
+        const isHappy = isBooped || curMood === 'happy';
         const surprise = Math.min(1, p.speed * 1.4);
         const bob = Math.sin(t * 2.1) * 0.8;
         const openness = 1 - blinkAmount;
@@ -313,7 +346,7 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
           const rx = (10.5 + surprise * 1.3) * eye.rScale;
           const ry = (11.2 + surprise * 1.5) * eye.rScale;
 
-          if (isBooped) {
+          if (isHappy) {
             // Happy big squinting ^ ^ arcs + twinkling pink stars
             ctx.strokeStyle = '#eae77b';
             ctx.lineWidth = 3.2;
@@ -328,6 +361,24 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
             ctx.beginPath();
             ctx.arc(eye.x + (idx === 0 ? -9 : 9), spY, 2.2, 0, Math.PI * 2);
             ctx.fill();
+            return;
+          }
+
+          if (isDizzy) {
+            // Dizzy spinning spirals when cursor is whipped fast!
+            ctx.strokeStyle = idx === 0 ? '#f04491' : '#eae77b';
+            ctx.lineWidth = 2.2;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            for (let a = 0; a < Math.PI * 4.2; a += 0.25) {
+              const rad = a * 0.72;
+              const angle = a + t * (idx === 0 ? 7 : -7);
+              const sx = eye.x + Math.cos(angle) * rad;
+              const sy = eye.y + Math.sin(angle) * rad;
+              if (a === 0) ctx.moveTo(sx, sy);
+              else ctx.lineTo(sx, sy);
+            }
+            ctx.stroke();
             return;
           }
 
@@ -364,25 +415,49 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
             const pupilX = eye.x + eye.px * 4.4 + wobbleX;
             const pupilY = eye.y + eye.py * 4.2 + wobbleY;
 
-            // Subtle pink iris rim on fast motion, deep ink pupil
-            ctx.fillStyle = surprise > 0.35 ? '#f04491' : '#1b2230';
-            ctx.beginPath();
-            ctx.arc(pupilX, pupilY, 5.1 - surprise * 0.6, 0, Math.PI * 2);
-            ctx.fill();
+            if (curMood === 'starry') {
+              // Starry eyes when hovering Contact / Copy Email!
+              ctx.save();
+              ctx.translate(pupilX, pupilY);
+              ctx.rotate(t * 1.4 * (idx === 0 ? 1 : -1));
+              ctx.fillStyle = '#f04491';
+              ctx.beginPath();
+              for (let s = 0; s < 8; s++) {
+                const a = (s * Math.PI) / 4;
+                const rad = s % 2 === 0 ? 5.8 : 2.1;
+                const px = Math.cos(a) * rad;
+                const py = Math.sin(a) * rad;
+                if (s === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+              }
+              ctx.closePath();
+              ctx.fill();
+              ctx.fillStyle = '#eae77b';
+              ctx.beginPath();
+              ctx.arc(0, 0, 2.0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            } else {
+              // Subtle pink iris rim on fast motion, deep ink pupil
+              ctx.fillStyle = surprise > 0.35 ? '#f04491' : '#1b2230';
+              ctx.beginPath();
+              ctx.arc(pupilX, pupilY, 5.1 - surprise * 0.6, 0, Math.PI * 2);
+              ctx.fill();
 
-            ctx.fillStyle = '#090a0d';
-            ctx.beginPath();
-            ctx.arc(pupilX, pupilY, 3.6 - surprise * 0.5, 0, Math.PI * 2);
-            ctx.fill();
+              ctx.fillStyle = '#090a0d';
+              ctx.beginPath();
+              ctx.arc(pupilX, pupilY, 3.6 - surprise * 0.5, 0, Math.PI * 2);
+              ctx.fill();
 
-            // Big cartoon white catchlights
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.arc(pupilX - 1.7, pupilY - 1.9, 1.8, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.beginPath();
-            ctx.arc(pupilX + 1.5, pupilY + 1.4, 0.9, 0, Math.PI * 2);
-            ctx.fill();
+              // Big cartoon white catchlights
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.arc(pupilX - 1.7, pupilY - 1.9, 1.8, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.beginPath();
+              ctx.arc(pupilX + 1.5, pupilY + 1.4, 0.9, 0, Math.PI * 2);
+              ctx.fill();
+            }
             ctx.restore();
 
             // Smooth descending upper eyelid contour during close/open
@@ -423,6 +498,34 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
           ctx.quadraticCurveTo(eye.x, eye.y + browLift - 1.5, eye.x + 6, eye.y + browLift + tilt);
           ctx.stroke();
         });
+
+        // Y2K ASCII Pixel Shades overlay when mood === 'cool' (hovering Resume / GitHub!)
+        if (curMood === 'cool' && !isHappy) {
+          const sy = cy + bob - 4.5;
+          // Dark tinted lenses with bright neon frames
+          ctx.fillStyle = '#1b2230';
+          ctx.fillRect(cx - 25, sy, 21, 9.5);
+          ctx.fillRect(cx + 4, sy, 21, 9.5);
+          // Frame bridge & arms
+          ctx.strokeStyle = '#f04491';
+          ctx.lineWidth = 2.2;
+          ctx.strokeRect(cx - 25, sy, 21, 9.5);
+          ctx.strokeRect(cx + 4, sy, 21, 9.5);
+          ctx.beginPath();
+          ctx.moveTo(cx - 4, sy + 2.5);
+          ctx.lineTo(cx + 4, sy + 2.5);
+          ctx.stroke();
+          // Animated diagonal butter-yellow glints
+          const glintShift = Math.sin(t * 2.6) * 2.2;
+          ctx.strokeStyle = '#eae77b';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(cx - 21 + glintShift, sy + 7.5);
+          ctx.lineTo(cx - 15 + glintShift, sy + 1.5);
+          ctx.moveTo(cx + 8 + glintShift, sy + 7.5);
+          ctx.lineTo(cx + 14 + glintShift, sy + 1.5);
+          ctx.stroke();
+        }
         return;
       }
 
@@ -919,6 +1022,10 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
   const handleClick = () => {
     if (mode === 'idle') {
       boopUntilRef.current = performance.now() + 950;
+      playBoop();
+      onBoop?.();
+    } else if (onOpenProject) {
+      onOpenProject();
     } else {
       onResetIdle?.();
     }
@@ -929,10 +1036,10 @@ export const ProceduralAsciiStage: React.FC<ProceduralAsciiStageProps> = ({
       onClick={handleClick}
       title={
         mode === 'idle'
-          ? 'Click to make them squint!'
-          : 'Click to morph back to googly eyes'
+          ? 'Click to boop — or whip your cursor fast!'
+          : 'Click to open this project case study'
       }
-      className="w-full h-full p-3.5 sm:p-4 flex items-center justify-center cursor-pointer"
+      className="w-full h-full px-3.5 sm:px-4 py-2.5 flex items-center justify-center cursor-pointer"
     >
       <div className="w-full h-full rounded-xl overflow-hidden border-[2px] border-[#141518] shadow-[5px_5px_0px_#141518] bg-[#141518]">
         <canvas ref={displayCanvasRef} className="block w-full h-full" />
