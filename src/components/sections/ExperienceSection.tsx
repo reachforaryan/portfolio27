@@ -3,7 +3,7 @@ import { CERTIFICATIONS, EXPERIENCES, PROFILE } from '../../data/portfolio';
 
 export const ExperienceSection: React.FC = () => {
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 h-full min-h-0">
+    <div className="grid grid-cols-1 lg:grid-cols-12 lg:h-full min-h-0">
       {/* Left 8 cols: Beans.AI Internships on Warm Graph Paper */}
       <div className="lg:col-span-8 graph-paper flex flex-col divide-y-[1.5px] divide-[#141518] border-b-[1.5px] lg:border-b-0 lg:border-r-[1.5px] border-[#141518]">
         {EXPERIENCES.map((exp, idx) => (

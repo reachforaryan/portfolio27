@@ -182,7 +182,7 @@ export const ContactSection: React.FC = () => {
   const asciiMeta = ASCII_META[status];
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 h-full min-h-0">
+    <div className="grid grid-cols-1 lg:grid-cols-12 lg:h-full min-h-0">
       {/* Left 7 cols: Butter-Yellow Direct Message Form / Receipt */}
       <div className="lg:col-span-7 bg-[#eae77b] p-5 sm:p-7 xl:p-9 flex flex-col justify-between gap-4 border-b-[1.5px] lg:border-b-0 lg:border-r-[1.5px] border-[#141518] min-h-0">
         {/* Top Editorial Header */}
@@ -436,9 +436,9 @@ export const ContactSection: React.FC = () => {
       </div>
 
       {/* Right 5 cols: Sky-Blue Live Procedural ASCII Stage + Compact Direct Channels */}
-      <div className="lg:col-span-5 flex flex-col h-full min-h-0">
+      <div className="lg:col-span-5 flex flex-col lg:h-full min-h-0">
         {/* Top ~58%: Sky-Blue Block + Procedural ASCII Mailbox */}
-        <div className="flex-1 min-h-[250px] bg-[#a6d3f5] border-b-[1.5px] border-[#141518] flex flex-col justify-between overflow-hidden select-none">
+        <div className="h-[250px] sm:h-[280px] lg:h-auto lg:flex-1 lg:min-h-[250px] bg-[#a6d3f5] border-b-[1.5px] border-[#141518] flex flex-col justify-between overflow-hidden select-none">
           <div className="relative z-20 px-4 pt-3 flex items-start justify-between pointer-events-none">
             <div className="bg-white border-[1.5px] border-[#141518] px-2.5 py-0.5 font-mono-spec text-[10px] font-bold uppercase tracking-wider shadow-[2px_2px_0px_#141518]">
               {asciiMeta.badge}

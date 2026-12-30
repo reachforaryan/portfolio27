@@ -12,7 +12,7 @@ const TILE_THEMES = [
 
 export const SkillsSection: React.FC = () => {
   return (
-    <div className="flex flex-col h-full min-h-0">
+    <div className="flex flex-col lg:h-full min-h-0">
       {/* Header Banner */}
       <div className="px-6 sm:px-9 py-4 border-b-[1.5px] border-[#141518] bg-[#f6f3ec] flex flex-wrap items-baseline justify-between gap-3 shrink-0">
         <div className="flex items-baseline gap-4">

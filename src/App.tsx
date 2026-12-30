@@ -76,6 +76,10 @@ export const App: React.FC = () => {
   }, []);
 
   const navigateTo = useCallback((view: ViewId) => {
+    setCursorLabel(null);
+    setHoveredIdx(null);
+    setEyeMood('normal');
+    setCompanionNote(null);
     setActiveView(view);
     const nextHash = view === 'home' ? '' : `#${view}`;
     if (window.location.hash !== nextHash) {
@@ -166,8 +170,10 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeView, cycleProject, navigateTo, paletteOpen]);
 
-  // Smooth GSAP in-place view transition
+  // Smooth GSAP in-place view transition & always clear stale hover cursor
   useEffect(() => {
+    setCursorLabel(null);
+    setHoveredIdx(null);
     if (!viewWrapRef.current) return;
     const tween = gsap.fromTo(
       viewWrapRef.current,
@@ -199,7 +205,7 @@ export const App: React.FC = () => {
   return (
     <div
       ref={stageRef}
-      className="relative min-h-[100dvh] lg:h-[100dvh] w-full lg:overflow-hidden graph-paper text-[#141518] flex flex-col"
+      className="relative min-h-[100dvh] lg:h-[100dvh] w-full overflow-x-clip lg:overflow-hidden graph-paper text-[#141518] flex flex-col"
     >
       {/* Subtle zine print grain */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-50 print-grain" />
@@ -241,31 +247,53 @@ export const App: React.FC = () => {
       )}
 
       {/* ====================================================================
-          TOP EDITORIAL ZINE HEADER (Centered Navigation)
+          TOP EDITORIAL ZINE HEADER (Responsive Mobile + Centered Desktop Nav)
          ==================================================================== */}
-      <header className="relative z-30 w-full px-4 sm:px-7 py-2.5 flex flex-wrap md:grid md:grid-cols-[1fr_auto_1fr] items-center justify-between gap-3 border-b-[1.5px] border-[#141518] bg-[#f6f3ec] shrink-0 select-none">
-        <button
-          type="button"
-          onClick={() => navigateTo('home')}
-          onMouseEnter={() => setCursorLabel('HOME')}
-          onMouseLeave={() => setCursorLabel(null)}
-          className="flex items-center gap-1.5 cursor-pointer group md:justify-self-start"
-        >
-          <span className="font-poster text-xl tracking-[0.02em] text-[#141518] group-hover:text-[#f04491] transition-colors">
-            ARYAN SINGH
-          </span>
-          <span className="text-[#f04491] font-bold text-lg leading-none">*</span>
-        </button>
+      <header className="relative z-30 w-full px-3.5 sm:px-7 py-2.5 flex flex-col md:grid md:grid-cols-[1fr_auto_1fr] items-stretch md:items-center gap-2 md:gap-3 border-b-[1.5px] border-[#141518] bg-[#f6f3ec] shrink-0 select-none">
+        <div className="flex items-center justify-between md:justify-start md:justify-self-start">
+          <button
+            type="button"
+            onClick={() => navigateTo('home')}
+            onMouseEnter={() => setCursorLabel('HOME')}
+            onMouseLeave={() => setCursorLabel(null)}
+            className="flex items-center gap-1.5 cursor-pointer group"
+          >
+            <span className="font-poster text-xl tracking-[0.02em] text-[#141518] group-hover:text-[#f04491] transition-colors">
+              ARYAN SINGH
+            </span>
+            <span className="text-[#f04491] font-bold text-lg leading-none">*</span>
+          </button>
+
+          {/* Compact Mobile Quick Links */}
+          <div className="flex md:hidden items-center gap-2">
+            <a
+              href={PROFILE.githubUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="text-[11px] font-bold text-[#141518]/80 hover:text-[#f04491]"
+            >
+              GitHub
+            </a>
+            <a
+              href={PROFILE.resumeUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-chrome px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider"
+            >
+              Resume ↗
+            </a>
+          </div>
+        </div>
 
         <nav
           aria-label="Primary navigation"
-          className="flex items-center justify-center gap-1 sm:gap-2 overflow-x-auto py-0.5 md:justify-self-center"
+          className="w-full md:w-auto flex items-center justify-between sm:justify-center gap-1 sm:gap-2 border-t border-[#141518]/15 md:border-t-0 pt-2 md:pt-0 md:justify-self-center"
         >
           <button
             type="button"
             onClick={() => navigateTo('home')}
             aria-current={activeView === 'home' ? 'page' : undefined}
-            className={`px-3 py-1 text-xs font-bold uppercase tracking-[0.06em] transition-colors cursor-pointer whitespace-nowrap border ${
+            className={`flex-1 sm:flex-initial px-2 sm:px-3 py-1 text-[11px] sm:text-xs font-bold uppercase tracking-[0.05em] transition-colors cursor-pointer whitespace-nowrap border text-center ${
               activeView === 'home'
                 ? 'bg-[#eae77b] text-[#141518] border-[#141518]'
                 : 'border-transparent text-[#141518]/70 hover:text-[#141518] hover:bg-[#141518]/5'
@@ -291,7 +319,7 @@ export const App: React.FC = () => {
                   setEyeMood('normal');
                 }}
                 aria-current={isActive ? 'page' : undefined}
-                className={`px-3 py-1 text-xs font-bold uppercase tracking-[0.06em] transition-colors cursor-pointer whitespace-nowrap border ${
+                className={`flex-1 sm:flex-initial px-2 sm:px-3 py-1 text-[11px] sm:text-xs font-bold uppercase tracking-[0.05em] transition-colors cursor-pointer whitespace-nowrap border text-center ${
                   isActive
                     ? 'bg-[#f9b4d0] text-[#141518] border-[#141518]'
                     : 'border-transparent text-[#141518]/70 hover:text-[#141518] hover:bg-[#141518]/5'
@@ -445,7 +473,7 @@ export const App: React.FC = () => {
               </section>
 
               {/* ZONE B (Top-Right, 5 cols × 7 rows): Sky-Blue Practical Googly-Eyes Companion */}
-              <section className="flex lg:col-span-5 lg:row-span-7 h-72 sm:h-80 lg:h-auto relative bg-[#a6d3f5] border-b-[1.5px] border-[#141518] flex-col justify-between overflow-hidden select-none">
+              <section className="flex lg:col-span-5 lg:row-span-7 h-[310px] sm:h-[340px] lg:h-auto relative bg-[#a6d3f5] border-b-[1.5px] border-[#141518] flex-col justify-between overflow-hidden select-none">
                 <div className="relative z-20 px-4 pt-3 flex items-start justify-between pointer-events-none">
                   <div className="bg-white border-[1.5px] border-[#141518] px-2.5 py-0.5 font-mono-spec text-[10px] font-bold uppercase tracking-wider shadow-[2px_2px_0px_#141518]">
                     {asciiMode === 'idle'
@@ -585,10 +613,11 @@ export const App: React.FC = () => {
                           setCursorLabel('PREVIEW');
                         }}
                         onClick={() => {
+                          setCursorLabel(null);
                           setActiveIdx(idx);
                           navigateTo('projects');
                         }}
-                        className={`flex-1 px-4 py-3 lg:py-2 text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
+                        className={`flex-1 px-4 py-3.5 lg:py-2 text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
                           isSelected
                             ? 'bg-[#141518] text-white'
                             : 'bg-[#f9b4d0] text-[#141518] hover:bg-[#f5a0c3]'
@@ -695,7 +724,7 @@ export const App: React.FC = () => {
             </div>
           ) : (
             /* FULL-BLEED COLOR-BLOCKED INNER TABS */
-            <div className="flex-1 min-h-0 w-full h-full overflow-y-auto lg:overflow-hidden">
+            <div className="flex-1 min-h-0 w-full lg:h-full lg:overflow-hidden">
               {activeView === 'projects' && (
                 <ProjectsSection
                   key={activeProject.id}
