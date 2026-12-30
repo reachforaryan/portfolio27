@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { PROJECTS } from '../../data/portfolio';
-import { ProjectStageHero } from '../ProjectStageHero';
+import { MarkerArrowCurved } from '../MarkerDoodles';
+import { ProjectShowcaseStage } from '../ProjectShowcaseStage';
 import { DecryptedText } from '../ReactBitsKit';
 
 interface ProjectsSectionProps {
@@ -15,7 +16,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ initialProject
     <div className="grid grid-cols-1 lg:grid-cols-12 h-full min-h-0">
       {/* Left 4 cols: Bubblegum-Pink Numbered Switcher */}
       <div className="lg:col-span-4 bg-[#f9b4d0] border-b-[1.5px] lg:border-b-0 lg:border-r-[1.5px] border-[#141518] flex flex-col">
-        <div className="px-6 py-3.5 border-b-[1.5px] border-[#141518] flex items-center justify-between">
+        <div className="px-6 py-3.5 border-b-[1.5px] border-[#141518] flex items-center justify-between select-none">
           <span className="font-mono-spec text-[10.5px] font-bold uppercase tracking-[0.14em]">
             Projects · 0{PROJECTS.length} Builds
           </span>
@@ -32,7 +33,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ initialProject
                 key={project.id}
                 type="button"
                 onClick={() => setSelectedId(project.id)}
-                className={`flex-1 p-6 text-left flex flex-col justify-between transition-colors cursor-pointer ${
+                className={`flex-1 p-5 sm:p-6 text-left flex flex-col justify-between transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-[#141518] text-white'
                     : 'bg-[#f9b4d0] text-[#141518] hover:bg-[#f5a0c3]'
@@ -69,23 +70,35 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ initialProject
         </div>
       </div>
 
-      {/* Right 8 cols: Top Sky-Blue Interactive Visual + Bottom Butter-Yellow & Paper Specs */}
+      {/* Right 8 cols: Top Sky-Blue Interactive Showcase + Bottom Case Study Breakdown */}
       <div className="lg:col-span-8 flex flex-col h-full min-h-0">
-        {/* Sky-Blue Clean Framed Editorial Artwork Stage (Zero Glare Overlay) */}
-        <div className="bg-[#a6d3f5] border-b-[1.5px] border-[#141518] flex-1 min-h-[260px] p-5 sm:p-6 flex items-center justify-center relative overflow-hidden">
-          <div className="w-full max-w-[540px] h-full max-h-[300px]">
-            <ProjectStageHero projectId={current.id} />
+        {/* Sky-Blue Full-Stage Interactive Project Preview */}
+        <div className="bg-[#a6d3f5] border-b-[1.5px] border-[#141518] flex-1 min-h-[270px] px-4 sm:px-6 pt-3 pb-4 sm:pb-5 flex flex-col justify-between gap-2.5 relative overflow-hidden">
+          <div className="flex items-start justify-between gap-2 select-none pointer-events-none">
+            <div className="bg-white border-[1.5px] border-[#141518] px-2.5 py-0.5 font-mono-spec text-[10px] font-bold uppercase tracking-wider shadow-[2px_2px_0px_#141518]">
+              INTERACTIVE PREVIEW // {current.category}
+            </div>
+            <div className="flex items-start gap-1">
+              <span className="font-annotation text-lg font-bold text-[#141518] -rotate-2 leading-none">
+                try clicking around!
+              </span>
+              <MarkerArrowCurved className="w-7 h-5 mt-1 -scale-x-100" />
+            </div>
+          </div>
+
+          <div className="flex-1 min-h-0 w-full">
+            <ProjectShowcaseStage projectId={current.id} />
           </div>
         </div>
 
-        {/* Bottom Warm Paper & Butter-Yellow Deep Dive */}
-        <div className="graph-paper p-6 sm:p-7 flex flex-col justify-between gap-4 shrink-0">
+        {/* Bottom Warm Paper Case Study Deep Dive */}
+        <div className="graph-paper p-5 sm:p-7 flex flex-col justify-between gap-4 shrink-0">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <div>
               <h2 className="font-poster text-3xl sm:text-4xl uppercase leading-none text-[#141518]">
                 {current.title}
               </h2>
-              <p className="font-editorial italic text-xl text-[#141518]/80 mt-1">
+              <p className="font-editorial italic text-lg sm:text-xl text-[#141518]/85 mt-1">
                 {current.tagline}
               </p>
             </div>
@@ -96,20 +109,39 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ initialProject
               rel="noreferrer"
               className="btn-ink-solid px-5 py-2.5 text-xs font-bold uppercase tracking-wider shrink-0"
             >
-              View on GitHub ↗
+              Open Repo ↗
             </a>
           </div>
 
-          <ul className="space-y-2.5">
-            {current.highlights.map((bullet) => (
-              <li
-                key={bullet}
-                className="text-sm text-[#141518]/90 leading-[1.6] pl-4 relative before:content-['◆'] before:absolute before:left-0 before:top-[0.15em] before:text-[9px] before:text-[#f04491]"
-              >
-                {bullet}
-              </li>
-            ))}
-          </ul>
+          {/* 3-Part Case Breakdown: Problem → How I Built It → Result */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="bg-white border-[1.5px] border-[#141518] shadow-[3px_3px_0px_#141518] p-3.5 flex flex-col gap-1.5">
+              <span className="font-mono-spec text-[10px] font-bold uppercase tracking-[0.12em] text-[#f04491]">
+                The Problem
+              </span>
+              <p className="text-xs sm:text-[13px] text-[#141518]/90 leading-[1.55]">
+                {current.problem}
+              </p>
+            </div>
+
+            <div className="bg-white border-[1.5px] border-[#141518] shadow-[3px_3px_0px_#141518] p-3.5 flex flex-col gap-1.5">
+              <span className="font-mono-spec text-[10px] font-bold uppercase tracking-[0.12em] text-[#141518]">
+                How I Built It
+              </span>
+              <p className="text-xs sm:text-[13px] text-[#141518]/90 leading-[1.55]">
+                {current.approach}
+              </p>
+            </div>
+
+            <div className="bg-[#eae77b] border-[1.5px] border-[#141518] shadow-[3px_3px_0px_#141518] p-3.5 flex flex-col gap-1.5">
+              <span className="font-mono-spec text-[10px] font-bold uppercase tracking-[0.12em] text-[#141518]">
+                What It Does
+              </span>
+              <p className="text-xs sm:text-[13px] text-[#141518] font-medium leading-[1.55]">
+                {current.outcome}
+              </p>
+            </div>
+          </div>
 
           <div className="pt-3 border-t-[1.5px] border-[#141518]/15 flex flex-wrap items-center justify-between gap-3">
             <div className="bg-[#eae77b] border border-[#141518] px-3 py-1 font-mono-spec text-[11px] font-bold text-[#141518]">
